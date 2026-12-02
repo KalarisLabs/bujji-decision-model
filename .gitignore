@@ -1,0 +1,35 @@
+# Secrets & local environments
+.env
+.env.*
+!.env.example
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Model weights, optimizer states, checkpoints (NEVER commit to GitHub — host on Hugging Face Hub!)
+*.safetensors
+*.bin
+*.pt
+*.pth
+*.ckpt
+*.gguf
+*.onnx
+*.h5
+*.pkl
+optimizer*
+scheduler*
+rng_state*
+global_step*
+checkpoint-*/
+export_clean/
+
+# Ephemeral data, caches, and run logs
+data/raw/
+data/cache/
+runs/
+*.sqlite
+*.db
+*.log

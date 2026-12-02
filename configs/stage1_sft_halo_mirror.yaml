@@ -1,0 +1,48 @@
+# Stage-1 SFT Halo 1.3.0 Reproducible Mirror Configuration (`whitehalo==1.3.0`, `:blackwell-1.3.0`)
+# Enables White Circle AWS Top-5 retrain to reproduce Stage-1 without requiring private Tinker keys.
+# Supports both ft-gemma (google/gemma-4-26B-A4B-it) and ft-inkling (thinkingmachines/Inkling-2-Mini).
+
+model_name_or_path: google/gemma-4-26B-A4B-it
+dataset: data/processed/bujji_stage1_sft.jsonl
+conversation_field: messages
+max_length: 8192
+packing: true
+
+# Architecture-preserving LLM-as-Jev LoRA (no destructive custom classification head)
+use_peft: true
+lora_r: 32
+lora_alpha: 64
+lora_dropout: 0.05
+lora_target_modules:
+  - q_proj
+  - k_proj
+  - v_proj
+  - o_proj
+  - gate_proj
+  - up_proj
+  - down_proj
+freeze_modules:
+  - vision_tower
+  - multi_modal_projector
+  - embed_tokens
+  - lm_head
+
+# Blackwell Parallelism & Precision
+bf16: true
+attn_implementation: flash_attention_4
+expert_parallel_size: 2
+tensor_parallel_size: 1
+per_device_train_batch_size: 4
+gradient_accumulation_steps: 8
+num_train_epochs: 2
+learning_rate: 2.0e-4
+lr_scheduler_type: cosine
+warmup_ratio: 0.05
+optimizer: adamw_bf16
+seed: 42
+
+# Logging & Checkpoints (stored strictly in ephemeral scratch, NEVER in GitHub)
+output_dir: runs/stage1_halo_mirror
+save_strategy: steps
+save_steps: 250
+logging_steps: 10

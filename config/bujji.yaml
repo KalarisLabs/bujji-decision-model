@@ -1,0 +1,130 @@
+# Master Declarative Configuration for Project Bujji (Kalaris Labs)
+project:
+  name: bujji
+  org: Kalarislabs
+  team_lead_github: kalaris-labs
+  competition: whitecircle-halo-post-training-2026
+  cutoff_utc: "2026-12-10T22:59:00Z" # Dec 10, 11:59 PM CET / Dec 11, 4:29 AM IST
+
+runtime:
+  halo_version: "1.3.0"
+  halo_branch: "competition"
+  halo_container: "ghcr.io/whitecircle-ai/halo:blackwell-1.3.0"
+  seeds: [42, 1337, 2026]
+  max_setup_minutes: 30
+
+models:
+  primary:
+    track: "ft-gemma"
+    base_model_id: "google/gemma-4-26B-A4B-it"
+    total_params_b: 25.2
+    active_params_b: 3.8
+    hf_repos:
+      bf16: "Kalarislabs/Bujji-26B-A4B-BF16"
+      fp8: "Kalarislabs/Bujji-26B-A4B-FP8"
+      nvfp4: "Kalarislabs/Bujji-26B-A4B-NVFP4"
+    quant_strategy:
+      fp8_supported: true
+      nvfp4_supported: true
+      nvfp4_default: true
+  fallback:
+    track: "ft-inkling"
+    base_model_id: "thinkingmachines/Inkling-2-Mini"
+    total_params_b: 26.0
+    active_params_b: 5.4
+    hf_repos:
+      bf16: "Kalarislabs/Bujji-Inkling2-Mini-BF16"
+      fp8: "Kalarislabs/Bujji-Inkling2-Mini-FP8"
+      nvfp4: "Kalarislabs/Bujji-Inkling2-Mini-NVFP4"
+    quant_strategy:
+      fp8_supported: true
+      nvfp4_supported: false # Looped transformer layers default to lossless FP8 unless QAT parity passes
+      nvfp4_default: false
+
+decision_interface:
+  method: "llm_as_jev"
+  prefix: "Decision: ["
+  option_suffix: "]"
+  question_independence: true
+  abstain_option_enabled: true
+  tau_default: 0.72
+  tau_security: 0.85
+
+aa_decision_index_v21:
+  weights:
+    paperclip: 0.30
+    evalsafe: 0.15
+    omniscience: 0.15
+    hle: 0.15
+    symmetry: 0.15
+    when2call: 0.10
+  published_baselines:
+    liquid_d1_3_ultra: 76.4
+    base_labs_bison_31b: 75.9
+    drex_max_v1_1: 73.4
+    sarvam_prism_native: 71.8
+    microsoft_decision_1_1: 67.8
+    typesafe_jev_1_14: 66.2
+  targets:
+    aa_proxy_min: 72.0
+    aa_proxy_stretch: 75.0
+    flip_rate_max: 0.025
+    ece_max: 0.02
+    when2call_min: 88.0
+
+gates:
+  general_cap_drop_max_pct: 1.5
+  general_cap_per_pillar_max_pct: 2.5
+  flip_rate_max_pct: 2.5
+  quant_parity_delta_max_pct: 0.5
+  decontam_exact_overlap_max: 0
+  decontam_minhash_jaccard_threshold: 0.80
+  github_max_file_mb: 10
+  github_max_diff_mb: 100
+
+budgets:
+  # No Meta ($100) and No Baseten ($200) per user decision
+  raw_gpu:
+    total_available_usd: 475.00
+    global_hard_cap_usd: 425.00
+    autoresearch_hard_cap_usd: 45.00
+    providers:
+      hf_rtx6000_pro: {available_usd: 150.00, rate_hr: 2.75, planned_usd: 99.00}
+      modal_b200: {available_usd: 200.00, rate_hr: 6.25, planned_usd: 150.00}
+      nvidia_brev: {available_usd: 100.00, rate_hr: 6.00, planned_usd: 72.00}
+      nebius_cloud: {available_usd: 25.00, rate_hr: 3.75, planned_usd: 15.00}
+  apis:
+    total_available_usd: 840.00
+    providers:
+      white_circle: {available_usd: 500.00, rl_hard_cap_usd: 380.00, eval_planned_usd: 60.00}
+      nebius_token_factory: {available_usd: 125.00, planned_usd: 75.00}
+      openai: {available_usd: 100.00, planned_usd: 68.00}
+      mistral: {available_usd: 100.00, planned_usd: 67.00}
+      openrouter: {available_usd: 15.00, planned_usd: 12.00}
+  platform_credits:
+    firecrawl_credits: 10000
+    firecrawl_free_indexes_daily_limit: 1000
+    firecrawl_scrape_rpm: 10
+    firecrawl_crawl_rpm: 2
+    lovable_credits: 100
+
+partner_tracks:
+  - "firecrawl"
+  - "white-circle"
+  - "modal"
+  - "nebius"
+  - "openrouter"
+  - "lovable"
+
+datasets:
+  eval_dataset_repo: "Kalarislabs/Bujji-LiveEval-2026"
+  manifest_dataset_repo: "Kalarislabs/Bujji-RLAF-Manifest"
+  held_out_eval_repos:
+    - "jgeuter/OpenDecisions"
+    - "AI4Sec/cti-bench"
+    - "Kalarislabs/Bujji-LiveEval-2026"
+  general_replay_ratio: 0.15
+  teachers:
+    - "nebius"
+    - "openai"
+    - "mistral"
