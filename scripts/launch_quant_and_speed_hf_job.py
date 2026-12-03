@@ -253,25 +253,30 @@ for qfmt, qdir, qrepo in [("mxfp8", FP8_DIR, FP8_REPO), ("nvfp4", NVFP4_DIR, NVF
         }}
         (qdir / "quant_parity_report.json").write_text(json.dumps(parity_rep, indent=2), encoding="utf-8")
         (qdir / "README.md").write_text(
+            f"![Bujji Decision Model by KalarisLabs](assets/bujji_hero.jpg)\\n\\n"
             f"# Bujji-26B-A4B ({{qfmt.upper()}})\\n\\n"
             f"Block-scaled Blackwell `{{qfmt}}` weights-only export of `{{BF16_REPO}}` generated with Halo `1.3.0` (`quantize_to_lowp.py --verify`).\\n\\n"
             f"- **Target Serve Command:** `vllm serve {{qrepo}} --quantization modelopt --moe-backend marlin --enable-prefix-caching`\\n"
             f"- **Weights Fingerprint SHA256:** `{{fp_sha}}`\\n",
             encoding="utf-8",
         )
-        # Double-lock publish
+        # Double-lock publish (non-fatal on storage cap so report still saves)
         api = HfApi(token=HF_TOKEN)
-        api.create_repo(repo_id=qrepo, repo_type="model", private=True, exist_ok=True)
-        cinfo = api.upload_folder(
-            folder_path=str(qdir),
-            repo_id=qrepo,
-            repo_type="model",
-            allow_patterns=ALLOW_PATTERNS,
-            ignore_patterns=IGNORE_PATTERNS,
-            commit_message=f"Upload verified {{qfmt.upper()}} weights-only checkpoint",
-        )
-        quant_results[qfmt]["published_commit"] = getattr(cinfo, "oid", str(cinfo))
         quant_results[qfmt]["total_gb"] = parity_rep["total_safetensors_gb"]
+        try:
+            api.create_repo(repo_id=qrepo, repo_type="model", private=True, exist_ok=True)
+            cinfo = api.upload_folder(
+                folder_path=str(qdir),
+                repo_id=qrepo,
+                repo_type="model",
+                allow_patterns=ALLOW_PATTERNS,
+                ignore_patterns=IGNORE_PATTERNS,
+                commit_message=f"Upload verified {{qfmt.upper()}} weights-only checkpoint",
+            )
+            quant_results[qfmt]["published_commit"] = getattr(cinfo, "oid", str(cinfo))
+        except Exception as e:
+            quant_results[qfmt]["upload_error"] = str(e)
+            print(f"[Bujji-Quant] Upload warning for {{qrepo}}: {{e}}")
 
 report = {{
     "generated_at_utc": datetime.now(timezone.utc).isoformat(),
