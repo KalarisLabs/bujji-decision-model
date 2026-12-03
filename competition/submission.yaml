@@ -1,0 +1,28 @@
+project_name: "Bujji \u2014 Open-Weight System 1 Decision Model"
+team_lead: '@kalaris-labs'
+track: ft-gemma
+halo_version: 1.3.0
+final_review: false
+setup_minutes_estimate: 21
+model_repo: Kalarislabs/Bujji-26B-A4B-BF16
+eval_dataset_repo: Kalarislabs/Bujji-LiveEval-2026
+writeup_url: https://bujji.lovable.app
+partner_tracks:
+- firecrawl
+- white-circle
+- modal
+- nebius
+- openrouter
+- lovable
+partner:
+  firecrawl: Built zero-contamination Bujji-LiveEval-2026 via Research Index, Gov
+    Index, and live Scrape.
+  white-circle: Stage-2 Halo 1.3.0 GRPO policy compliance & safety trajectory grading.
+  modal: Blackwell B200 Stage-2 GRPO, NVFP4 QAT recovery, and /v1/systemone serverless
+    demo.
+  nebius: Nebius Token Factory RLAF calibration teacher & utility cloud.
+  openrouter: Frontier closed-model baseline comparisons on Bujji-LiveEval-2026.
+  lovable: Public zero-sign-in technical writeup & interactive System 1 Decision Arena.
+  thinking-machines-tinker: Stage-1 SFT via tinker_cookbook.recipes.decisions (with
+    Halo 1.3.0 AWS mirror).
+  huggingface: RTX 6000 PRO HF Jobs + weights-only Model & LiveEval Dataset Hub hosting.

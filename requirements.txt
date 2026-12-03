@@ -11,6 +11,8 @@ fastapi>=0.115.0
 uvicorn>=0.32.0
 pytest>=8.3.0
 datasketch>=1.6.5
+matplotlib>=3.9.0
+pillow>=10.4.0
 
 # Optional heavy/remote dependencies (installed on Blackwell GPU nodes or when running Stage-1/2 remotely):
 # datasets>=3.0.0

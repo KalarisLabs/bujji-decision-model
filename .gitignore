@@ -26,9 +26,11 @@ global_step*
 checkpoint-*/
 export_clean/
 
-# Ephemeral data, caches, and run logs
+# Ephemeral data, caches, and run logs (all large datasets hosted on Hugging Face Hub!)
 data/raw/
 data/cache/
+data/processed/
+data/evals/
 runs/
 *.sqlite
 *.db

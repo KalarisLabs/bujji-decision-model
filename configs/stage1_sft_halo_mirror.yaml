@@ -1,14 +1,36 @@
 # Stage-1 SFT Halo 1.3.0 Reproducible Mirror Configuration (`whitehalo==1.3.0`, `:blackwell-1.3.0`)
-# Enables White Circle AWS Top-5 retrain to reproduce Stage-1 without requiring private Tinker keys.
-# Supports both ft-gemma (google/gemma-4-26B-A4B-it) and ft-inkling (thinkingmachines/Inkling-2-Mini).
+# Verified against official whitecircle/halo `examples/sft/gemma4/gemma4-26b-a4b-ultrachat-ep.yaml`
+# and `agent-docs/models/gemma4.md` for 1x Nvidia RTX PRO 6000 (96 GB Blackwell SM120, 475 GB NVMe).
+# Enables White Circle AWS Top-5 retrain to reproduce Stage-1 end-to-end without private Tinker keys.
+#
+# Launch inside `public.ecr.aws/whitecircle/halo:blackwell-1.3.0`:
+#   CUDA_VISIBLE_DEVICES=0 PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True \
+#     python /workspace/scripts/training/sft.py configs/stage1_sft_halo_mirror.yaml
+#
+# Fallback Track (`ft-inkling` — `thinkingmachines/Inkling-2-Mini` on 1x 96 GB GPU):
+#   Swap model_name_or_path -> thinkingmachines/Inkling-2-Mini
+#   Swap pad_token -> "<|endoftext|>"
+#   Swap assistant_message_template -> "<|message_model|>"
+#   Swap lora_target_modules -> '.*language_model\.layers\.\d+\.self_attn\.(q_proj|k_proj|v_proj|relative_position_bias|o_proj)\.linear'
 
+# --- Model ---
 model_name_or_path: google/gemma-4-26B-A4B-it
-dataset: data/processed/bujji_stage1_sft.jsonl
-conversation_field: messages
-max_length: 8192
-packing: true
+# Gemma-4 has no aux-loss term or EP bias-update path; explicit `none` avoids no-op warnings.
+moe_balancing: none
 
-# Architecture-preserving LLM-as-Jev LoRA (no destructive custom classification head)
+# --- Dataset (Verified HF Pool — ZERO unverified synthetic labels, 0% eval overlap) ---
+dataset:
+  - Kalarislabs/Bujji-Stage1-SFT@train
+conversation_field: messages
+assistant_message_template: "<|turn>model\n"
+train_on_completions_only: true
+pad_token: <pad>
+test_size: 0.02
+
+# --- Architecture-Preserving LLM-as-Jev LoRA (ZERO destructive custom classification head) ---
+# Per Halo agent-docs/models/gemma4.md: vision tower projections use Gemma4ClippableLinear,
+# so targeting q_proj..down_proj adapts language attention & dense MLP while keeping vision tower,
+# embeddings, norms, MoE router gates, and lm_head frozen.
 use_peft: true
 lora_r: 32
 lora_alpha: 64
@@ -21,28 +43,40 @@ lora_target_modules:
   - gate_proj
   - up_proj
   - down_proj
-freeze_modules:
-  - vision_tower
-  - multi_modal_projector
-  - embed_tokens
-  - lm_head
 
-# Blackwell Parallelism & Precision
+# --- Attention & Blackwell Single-GPU Memory Budget (96 GB RTX PRO 6000) ---
+# Per Halo agent-docs/models/gemma4.md: `sdpa` is the ONLY viable backend for Gemma-4
+# (global_head_dim=512; SM120 lacks SM100 tcgen05/FA4; Halo auto-enables sdpa_flex_sliding).
+attn_implementation: sdpa
 bf16: true
-attn_implementation: flash_attention_4
-expert_parallel_size: 2
-tensor_parallel_size: 1
-per_device_train_batch_size: 4
-gradient_accumulation_steps: 8
-num_train_epochs: 2
-learning_rate: 2.0e-4
+packing: true
+max_length: 4096
+per_device_train_batch_size: 1
+per_device_eval_batch_size: 1
+gradient_accumulation_steps: 16
+gradient_checkpointing: true
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+
+# --- Optimizer & LR Schedule ---
+num_train_epochs: 1.0
+learning_rate: 1.0e-04
 lr_scheduler_type: cosine
-warmup_ratio: 0.05
-optimizer: adamw_bf16
+warmup_steps: 32
 seed: 42
 
-# Logging & Checkpoints (stored strictly in ephemeral scratch, NEVER in GitHub)
-output_dir: runs/stage1_halo_mirror
+# --- Checkpointing & Eval (Ephemeral scratch ONLY, save_only_model prevents optimizer bloat) ---
+output_dir: /tmp/bujji_stage1_ckpt
 save_strategy: steps
 save_steps: 250
+eval_strategy: steps
+eval_steps: 250
+save_total_limit: 2
+save_only_model: true
+
+# --- Logging & Data Loader ---
 logging_steps: 10
+logging_first_step: true
+report_to: none
+remove_unused_columns: false
+dataloader_num_workers: 2

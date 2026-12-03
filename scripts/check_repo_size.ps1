@@ -9,6 +9,9 @@ $Files = Get-ChildItem -Recurse -File | Where-Object {
     $_.FullName -notmatch '\\\.git\\' -and
     $_.FullName -notmatch '\\runs\\' -and
     $_.FullName -notmatch '\\data\\raw\\' -and
+    $_.FullName -notmatch '\\data\\cache\\' -and
+    $_.FullName -notmatch '\\data\\processed\\' -and
+    $_.FullName -notmatch '\\data\\evals\\' -and
     $_.FullName -notmatch '\\export_clean\\'
 }
 

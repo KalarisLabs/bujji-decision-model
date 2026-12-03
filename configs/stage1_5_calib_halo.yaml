@@ -1,0 +1,58 @@
+# Stage-1.5 Pathwise Calibration & Hard-HLE/DocVQA Training (`whitehalo==1.3.0`, `:blackwell-1.3.0`)
+# Continues from Stage-1 `Kalarislabs/Bujji-26B-A4B-BF16` onto `Kalarislabs/Bujji-Stage1_5-Calibration@train`
+# on 1x NVIDIA RTX PRO 6000 (96 GB Blackwell SM120, HALO_FLEX_SLIDING=0).
+
+model_name_or_path: Kalarislabs/Bujji-26B-A4B-BF16
+moe_balancing: none
+
+dataset:
+  - Kalarislabs/Bujji-Stage1_5-Calibration@train
+conversation_field: messages
+assistant_message_template: "<|turn>model\n"
+train_on_completions_only: true
+pad_token: <pad>
+test_size: 0.03
+
+use_peft: true
+lora_r: 32
+lora_alpha: 64
+lora_dropout: 0.05
+lora_target_modules:
+  - q_proj
+  - k_proj
+  - v_proj
+  - o_proj
+  - gate_proj
+  - up_proj
+  - down_proj
+
+attn_implementation: sdpa
+bf16: true
+packing: true
+max_length: 4096
+per_device_train_batch_size: 1
+per_device_eval_batch_size: 1
+gradient_accumulation_steps: 16
+gradient_checkpointing: true
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+
+num_train_epochs: 1.0
+learning_rate: 5.0e-05
+lr_scheduler_type: cosine
+warmup_steps: 20
+seed: 1337
+
+output_dir: /tmp/bujji_stage1_5_ckpt
+save_strategy: steps
+save_steps: 200
+eval_strategy: steps
+eval_steps: 200
+save_total_limit: 2
+save_only_model: true
+
+logging_steps: 10
+logging_first_step: true
+report_to: none
+remove_unused_columns: false
+dataloader_num_workers: 2

@@ -30,6 +30,7 @@ ALLOW_PATTERNS = (
     "vocab.json",
     "merges.txt",
     "preprocessor_config.json",
+    "processor_config.json",
     "chat_template.jinja",
     "temperature_calibration.json",
     "quant_parity_report.json",
@@ -63,7 +64,7 @@ SIZE_ENVELOPE_GB = {
     "nvfp4": (0.3, 19.0),
 }
 
-_SECRET_RE = re.compile(r"(fc-[a-f0-9]{16,}|hf_[A-Za-z0-9]{16,}|sk-[A-Za-z0-9\-_]{16,})")
+_SECRET_RE = re.compile(r"(fc-[a-f0-9]{16,}|hf_[A-Za-z0-9]{16,}|tj_[a-f0-9]{16,}|wc-[A-Za-z0-9]{16,}|sk-[A-Za-z0-9\-_]{16,})")
 
 
 def _matches_any(rel_posix: str, patterns: Iterable[str]) -> bool:

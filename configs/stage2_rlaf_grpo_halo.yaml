@@ -1,37 +1,72 @@
-# Stage-2 Halo 1.3.0 RLAF / RLCD Calibration GRPO (`whitehalo==1.3.0`, `:blackwell-1.3.0`)
-# Combines Drex RLAF soft teacher probabilities + RLCD strictly proper scoring rules +
-# AA-Symmetry flip invariance + Anti-Hijacking + White Circle policy grading + KL anchor.
+# Stage-2 Halo v1.3.0 RLCD^2 Offline GRPO (`whitehalo==1.3.0`, `:blackwell-1.3.0`)
+# Runs via `python /workspace/scripts/training/grpo/offline.py configs/stage2_rlaf_grpo_halo.yaml`
+# on 1x NVIDIA RTX PRO 6000 (96 GB Blackwell SM120, HALO_FLEX_SLIDING=0).
+# Uses ReferenceMode.ADAPTERS_OFF (zero duplicate 50 GB reference model in VRAM!),
+# chunked GRPO log-probs, and anti-collapse (r - p_theta) + Mistral RLAF rewards (`arxiv:2611.15572`).
 
-model_name_or_path: runs/stage1_merged_bf16
-dataset: data/processed/bujji_stage2_rlaf_prompts.jsonl
-max_prompt_length: 6144
-max_completion_length: 8  # Single-pass bracketed decision logits (`1]`..`k]`)
-
-# GRPO + KL Anchor (LLM-as-Jev preservation)
-algorithm: grpo
-num_generations: 8
-kl_beta: 0.04
-learning_rate: 8.0e-6
-lr_scheduler_type: cosine
-warmup_ratio: 0.05
-num_train_epochs: 2
-
-# Reward Plugin (bujji/train/rlaf_reward_plugin.py)
-reward_functions:
-  - bujji.train.rlaf_reward_plugin:bujji_composite_rlaf_reward
-
-# Blackwell B200 Hardware & Parallelism
+# --- Model & Attention ---
+model_name_or_path: Kalarislabs/Bujji-26B-A4B-BF16
+moe_balancing: none
+attn_implementation: sdpa
 bf16: true
-attn_implementation: flash_attention_4
-use_vllm: true
-vllm_enable_prefix_caching: true
-expert_parallel_size: 1
-tensor_parallel_size: 1
-per_device_train_batch_size: 4
-gradient_accumulation_steps: 4
+
+# --- Dataset (`prompt`, `completions`, `rewards` generated on-policy in Phase 1) ---
+dataset:
+  - /tmp/stage2_offline_grpo_train.jsonl
+test_size: 0.05
+
+# --- Offline GRPO Objective (`OfflineGRPOConfig`) ---
+loss_type: dapo
+advantage_method: quantile_norm
+policy_gradient_formulation: prob_weighted
+drop_degenerate_groups: true
+kl_beta: 0.04
+use_chunked_grpo_logprobs: true
+min_log_prob: -3.0
+initial_min_log_prob: -0.5
+
+# --- Sequence Lengths & Blackwell Memory Budget ---
+max_prompt_length: 3584
+max_completion_length: 64
+per_device_train_batch_size: 1
+per_device_eval_batch_size: 1
+gradient_accumulation_steps: 16
+gradient_checkpointing: true
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+
+# --- Optimizer & LR Schedule ---
+num_train_epochs: 1.0
+learning_rate: 5.0e-06
+lr_scheduler_type: cosine
+warmup_steps: 20
 seed: 42
 
-output_dir: runs/stage2_halo_rlaf_grpo
+# --- PEFT LoRA (`ReferenceMode.ADAPTERS_OFF` keeps KL zero-memory) ---
+use_peft: true
+lora_r: 16
+lora_alpha: 32
+lora_dropout: 0.05
+lora_target_modules:
+  - q_proj
+  - k_proj
+  - v_proj
+  - o_proj
+  - gate_proj
+  - up_proj
+  - down_proj
+
+# --- Checkpoints, Logging & Data Loader ---
+output_dir: /tmp/bujji_stage2_ckpt
 save_strategy: steps
-save_steps: 100
+save_steps: 150
+eval_strategy: steps
+eval_steps: 150
+save_total_limit: 2
+save_only_model: true
 logging_steps: 5
+logging_first_step: true
+report_to: none
+remove_unused_columns: false
+dataloader_num_workers: 2
+dataloader_drop_last: true

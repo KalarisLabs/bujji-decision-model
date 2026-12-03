@@ -33,14 +33,20 @@ from bujji.evals.aa_decision_index_v21 import (
     compute_ece,
     compute_flip_rate,
 )
+from bujji.evals.plot_drex_style_charts import generate_all_charts
 from bujji.publish.package_submission import PARTNER_TRACKS, write_halo_submission_bundle
 from bujji.publish.publish_bujji_hf import audit_staging_export, filter_weights_only_files
 from bujji.quant.verify_quant_parity import compute_weights_fingerprint, evaluate_quant_parity
+from bujji.runtime.autopilot import assert_spend_within_ceilings, load_state, next_stage_after
 from bujji.runtime.capability_router import resolve_runtime
 from bujji.train.bujji_train_config import BujjiTrainConfig
 from bujji.train.fit_temperature import fit_temperature
 from bujji.train.hf_jobs_launcher import build_hf_job_command, summarize_pure_hf_150_plan
-from bujji.train.rlaf_reward_plugin import compute_composite_reward
+from bujji.train.rlaf_reward_plugin import (
+    compute_composite_reward,
+    compute_cora_bin_loss_numpy,
+    compute_rlcd2_safe_grpo_reward,
+)
 
 
 def test_aa_decision_index_v21_math_and_gates():
@@ -247,3 +253,79 @@ def test_capability_router_no_meta_no_baseten_and_3teachers(tmp_path: Path):
     assert plan_150["planned_cost_usd"] <= 150.0
     job = build_hf_job_command("stage1_sft", "halo launch sft configs/stage1_sft_halo_mirror.yaml", timeout="8h")
     assert "--timeout" in job.command and "8h" in job.command
+
+    # Anti-collapse RLCD^2 invariant (arxiv:2611.15572): wrong action must NEVER outscore right action
+    r_right_low_conf = compute_rlcd2_safe_grpo_reward(1, 1, p_chosen=0.35, completion_tokens=2)
+    r_right_high_conf = compute_rlcd2_safe_grpo_reward(1, 1, p_chosen=0.95, completion_tokens=2)
+    r_wrong_low_conf = compute_rlcd2_safe_grpo_reward(2, 1, p_chosen=0.10, completion_tokens=2)
+    r_wrong_high_conf = compute_rlcd2_safe_grpo_reward(2, 1, p_chosen=0.95, completion_tokens=2)
+    assert r_right_low_conf > r_wrong_low_conf
+    assert r_right_high_conf > r_wrong_low_conf
+    assert r_wrong_low_conf > r_wrong_high_conf
+
+    # Short fast trace beats long rambling trace when both correct
+    r_short = compute_rlcd2_safe_grpo_reward(1, 1, p_chosen=0.90, completion_tokens=2)
+    r_long = compute_rlcd2_safe_grpo_reward(1, 1, p_chosen=0.90, completion_tokens=220)
+    assert r_short > r_long
+
+    # Cora bin loss = 0 when confidence matches empirical bin accuracy
+    assert compute_cora_bin_loss_numpy([0.85, 0.85], [1, 1]) < 0.05
+
+
+def test_autopilot_state_ceilings_and_drex_charts(tmp_path: Path):
+    from PIL import Image
+
+    st = load_state(tmp_path / "pipeline_state.json")
+    assert st["current_stage"] == "STAGE1_TRAINING"
+    assert next_stage_after("STAGE1_TRAINING") == "EVAL_STAGE1_3SEED"
+    assert_spend_within_ceilings({"hf_jobs": 120.0, "mistral": 25.0, "whitecircle": 300.0})
+    with pytest.raises(RuntimeError, match="HF Jobs spend ceiling exceeded"):
+        assert_spend_within_ceilings({"hf_jobs": 140.0, "mistral": 0.0, "whitecircle": 0.0})
+
+    pending_dir = tmp_path / "charts_pending"
+    charts = generate_all_charts(report_path=tmp_path / "missing.json", charts_dir=pending_dir)
+    assert len(charts) == 5
+    assert list(pending_dir.glob("*.svg")) == []
+    for k, p in charts.items():
+        path = Path(p)
+        assert path.suffix == ".png" and path.exists(), f"Missing PNG {k}"
+        assert path.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n", f"Invalid PNG header for {k}"
+        with Image.open(path) as img:
+            assert img.width >= 1200 and img.height >= 800, f"Unexpected dimensions for {k}"
+
+    # Verify measured-report rendering path as well
+    mock_report = tmp_path / "mock_report.json"
+    mock_report.write_text(
+        json.dumps(
+            {
+                "versions": [
+                    {
+                        "name": "Bujji 26B-A4B (FP8)",
+                        "aa_proxy_v21": 74.2,
+                        "latency_p50_ms": 34.0,
+                        "flip_rate": 0.019,
+                        "ece": 0.016,
+                    }
+                ],
+                "aggregated_pillars": {
+                    "paperclip": 73.5,
+                    "evalsafe": 75.0,
+                    "omniscience": 71.0,
+                    "hle": 68.5,
+                    "symmetry": 94.0,
+                    "when2call": 89.2,
+                },
+                "general_capability_gate": {"passed": True, "aggregate_drop_pct": 0.65},
+                "quant_parity_delta_pct": 0.28,
+            }
+        ),
+        encoding="utf-8",
+    )
+    measured_dir = tmp_path / "charts_measured"
+    measured_charts = generate_all_charts(report_path=mock_report, charts_dir=measured_dir)
+    assert len(measured_charts) == 5
+    assert list(measured_dir.glob("*.svg")) == []
+    for k, p in measured_charts.items():
+        path = Path(p)
+        assert path.suffix == ".png" and path.exists()
+        assert path.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
