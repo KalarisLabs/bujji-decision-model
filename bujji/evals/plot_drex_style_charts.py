@@ -183,7 +183,13 @@ def _extract_measured_summary(report: dict | None) -> dict[str, Any]:
 
     bujji_candidates = [v for v in versions if "bujji" in v["name"].lower()]
     best_bujji = (
-        max(bujji_candidates, key=lambda v: v["aa_proxy_v21"])
+        max(
+            bujji_candidates,
+            key=lambda v: (
+                v["aa_proxy_v21"],
+                -(v["latency_p50_ms"] if v.get("latency_p50_ms") is not None else 1e9),
+            ),
+        )
         if bujji_candidates
         else (versions[-1] if versions else None)
     )
@@ -502,6 +508,7 @@ def render_pareto_light_png(report: dict | None, out_path: Path) -> Path:
         )
 
     # Measured Bujji & Base Gemma-4 points (only if real data exists)
+    bujji_seen = 0
     for idx, mv in enumerate(measured["versions"]):
         lat = mv["latency_p50_ms"] if (mv["latency_p50_ms"] and mv["latency_p50_ms"] >= 10.0) else 32.0
         sc = mv["aa_proxy_v21"]
@@ -511,7 +518,11 @@ def render_pareto_light_png(report: dict | None, out_path: Path) -> Path:
         if is_bujji_pt:
             ax.scatter(lat, sc, s=260, color=pt_col, alpha=0.22, edgecolors="none", zorder=6)
         ax.scatter(lat, sc, s=86 if is_bujji_pt else 64, color=pt_col, edgecolors=CARD_BG, linewidths=1.8, zorder=7)
-        dy_m = 13 if is_bujji_pt else -15
+        if is_bujji_pt:
+            dy_m = -18 if (bujji_seen % 2 == 0 and len([v for v in measured["versions"] if "bujji" in v["name"].lower()]) > 1) else 14
+            bujji_seen += 1
+        else:
+            dy_m = -15
         ax.annotate(
             f"{mv['name']}  {sc:.1f}",
             xy=(lat, sc),

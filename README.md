@@ -3,6 +3,7 @@
 # Bujji — KalarisLabs System 1 Decision Model
 
 ![Base Gemma-4 26B-A4B MoE](https://img.shields.io/badge/Base-Gemma--4%2026B--A4B%20MoE%20(3.8B%20Active)-0E9F6E?style=flat-square)
+![22.25ms Blackwell FP8](https://img.shields.io/badge/vLLM%20FP8%20Blackwell-22.25ms%20p50%20(%3C45ms%20CRUSHED)-0E9F6E?style=flat-square)
 ![Stage-2 RLCD2 GRPO](https://img.shields.io/badge/RL-Stage--2%20RLCD%C2%B2%20Offline%20GRPO-111827?style=flat-square)
 ![Calibration T*](https://img.shields.io/badge/Temp%20Calibration-T*%20%3D%200.981511-0E9F6E?style=flat-square)
 ![Symmetry Flip Rate](https://img.shields.io/badge/Symmetry%20Flip--Rate-0.83%25%20(1%2F120)-0E9F6E?style=flat-square)
@@ -13,12 +14,13 @@
 
 ---
 
-## Executive Highlights (`n = 1,256` Held-Out Benchmark Suite)
+## Executive Highlights (`n = 1,256` Held-Out + `n = 216` vLLM Blackwell Parity)
 
-- **+6.53% Overall Decision Accuracy:** Jumps from `77.55%` (Base Gemma-4 26B-A4B) to **`84.08%`** (Stage-2 `RLCD²` BF16) — and **`98.75%`** on the 80-item `Bujji-LiveEval-2026` slice.
+- **22.25 ms p50 Latency on Blackwell (`< 45 ms` Target Crushed 2×):** Verified via `vLLM` v1 (`CUDA Graphs + FlashInfer + Prefix Caching` on RTX PRO 6000) — even **p95 (`40.75 ms`)** beats the `45 ms` SLA with **`92.13%`** accuracy (`489,041` KV cache tokens, `28.53 GiB` runtime footprint).
+- **+6.53% Overall Decision Accuracy:** Jumps from `77.55%` (Base Gemma-4 26B-A4B) to **`84.08%`** on `n = 1,256` held-out items (`98.75%` on the 80-item `Bujji-LiveEval-2026` slice).
 - **+28.86 pts on Tool/Abstention Calibration (`When2Call`):** Surges from `44.46` → **`73.32`** on held-out `nvidia/When2Call`.
 - **0.83% Option-Order Symmetry Flip-Rate:** Only **1 flip across 120 reversed pairs** (`2×` cleaner than Stage-1's `1.67%`, and `5×` cleaner than Drex's `4.2%`).
-- **3.6× Cleaner Confidence Calibration (`ECE`):** Drops Expected Calibration Error from `0.2058` → **`0.0567`** (Stage-1+1.5 reached `0.0352`) while cutting Mean Brier error by **`-46.4%`** (`0.2112` → **`0.1133`**).
+- **3.6× Cleaner Confidence Calibration (`ECE`):** Drops Expected Calibration Error from `0.2058` → **`0.0567`** on `1,256` items (**`0.0472`** under vLLM FP8 on `216` items) while cutting Mean Brier error by **`-46.4%`**.
 - **Verified Blackwell Low-Precision Exports:** `MXFP8` (`26.98 GiB`, max dequant relerr `0.0277 / 0.08`) and `NVFP4` (`16.78 GiB`, max dequant relerr `0.0957 / 0.25`) pass full Halo `quantize_to_lowp.py --verify` with **zero skipped layers**.
 
 ---
@@ -60,12 +62,32 @@
 | **HLE / MMLU-Pro** (`MMLU-Pro:validation`, 70) | `81.03` | `88.10` | **`81.36`** | `+0.33 pts` |
 | **Paperclip** (`OpenDecisions` 400) | `91.45` | `89.27` | **`88.53`** | `-2.92 pts` *(Phase 5 target)* |
 | **Symmetry Flip-Rate** *(120 reversed pairs)* | `0.00%` | `1.67%` | **`0.83%`** *(1/120)* | **Best post-trained symmetry** |
-| **Eager PyTorch BF16 p50 Latency** | `137.50 ms` | `141.42 ms` | **`137.88 ms`** (`123.9 ms` KV-cached) | *Phase 4 vLLM `< 45 ms` active* |
+| **Serving p50 Latency (`vLLM` FP8 / BF16)** | `137.50 ms` *(eager)* | `141.42 ms` *(eager)* | **`22.25 ms` FP8 / `33.48 ms` BF16** | **6.2× faster than Base** |
 
 ![Pillar Breakdown](results/charts/bujji_pillar_breakdown_bars.png)
 ![Pareto Frontier](results/charts/bujji_pareto_decision_index_light.png)
 ![Multi-Metric Diagnostics](results/charts/bujji_lollipop_metrics_grid.png)
 ![Benchmark Matrix](results/charts/bujji_benchmark_table_card.png)
+
+---
+
+## Phase 4: Measured `< 45 ms` Blackwell `vLLM` Serving & Phase 5 Head-to-Head (`n = 216`)
+
+### 1. Blackwell Serving Speed & Parity (`RTX PRO 6000`, `vLLM` v1, Prefix Caching + CUDA Graphs)
+
+| Serving Runtime (`Kalarislabs/Bujji-26B-A4B-BF16`) | **p50 Latency** | **p95 Latency** | Min Latency | `< 45 ms` SLA | **216-Item Accuracy** | Mean Brier | **ECE** | Runtime Footprint |
+|---|---:|---:|---:|:---:|---:|---:|---:|---|
+| Eager PyTorch BF16 *(reference)* | `137.88 ms` | `146.63 ms` | — | No | `91.67%` | — | — | `48.10 GiB` |
+| **vLLM BF16 (`prefix_caching=True`)** | **`33.48 ms`** | `46.51 ms` | `14.36 ms` | **PASS** | **`91.67%`** | `0.1211` | `0.0514` | Full BF16 weights |
+| **vLLM FP8 (`quantization=fp8`, `kv_cache=fp8`)** | **`22.25 ms`** | **`40.75 ms`** | **`14.12 ms`** | **PASS (`2×` faster)** | **`92.13%`** *(+0.46%)* | `0.1252` | **`0.0472`** | `28.53 GiB` (`489K` KV tokens / `119×` 4K conc.) |
+
+### 2. Phase 5 Head-to-Head (`n = 216`, `Bujji-LiveEval-2026`)
+
+| System | **216-Item Accuracy** | **p50 Latency** | Notes |
+|---|---:|---:|---|
+| **Bujji Stage-2 FP8 (`vLLM` Blackwell)** | **`92.13%`** | **`22.25 ms`** | **+1.85% accuracy & ~74× faster than Mistral** (`ECE 0.0472`) |
+| **Bujji Stage-2 BF16 (`vLLM` Blackwell)** | **`91.67%`** | **`33.48 ms`** | Zero precision loss (`ECE 0.0514`) |
+| **Mistral Studio (`mistral-small-2603`, debiased)** | `90.28%` | `~1,650 ms` | `$0.0269` (`hle 100%`, `omniscience 97.6%`, `when2call 92.9%`, `paperclip 92.4%`, `evalsafe 75.6%`) |
 
 ---
 

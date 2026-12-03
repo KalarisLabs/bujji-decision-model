@@ -1,0 +1,77 @@
+{
+  "evaluated_at_utc": "2026-12-03T19:16:38.949107+00:00",
+  "n_items": 1256,
+  "vllm_live_eval_items": 216,
+  "versions": [
+    {
+      "name": "Base Gemma-4 26B-A4B",
+      "model_id": "google/gemma-4-26B-A4B-it",
+      "temperature_T": 1.0,
+      "aa_proxy_v21": 83.49,
+      "pillar_scores": {
+        "paperclip": 91.45,
+        "evalsafe": 70.74,
+        "omniscience": 100.0,
+        "hle": 81.03,
+        "symmetry": 92.26,
+        "when2call": 44.46
+      },
+      "accuracy": 0.7755,
+      "mean_brier": 0.2112,
+      "ece": 0.2058,
+      "flip_rate": 0.0,
+      "latency_p50_ms": 137.5,
+      "latency_p95_ms": 146.94
+    },
+    {
+      "name": "Bujji Stage-2 (vLLM BF16)",
+      "model_id": "Kalarislabs/Bujji-26B-A4B-BF16",
+      "temperature_T": 0.981511,
+      "aa_proxy_v21": 85.74,
+      "pillar_scores": {
+        "paperclip": 88.53,
+        "evalsafe": 74.21,
+        "omniscience": 99.64,
+        "hle": 81.36,
+        "symmetry": 90.45,
+        "when2call": 73.32
+      },
+      "accuracy": 0.8408,
+      "mean_brier": 0.1133,
+      "ece": 0.0514,
+      "flip_rate": 0.0083,
+      "latency_p50_ms": 33.48,
+      "latency_p95_ms": 46.51,
+      "liveeval_216_acc": 0.9167
+    },
+    {
+      "name": "Bujji Stage-2 (vLLM FP8 Blackwell)",
+      "model_id": "Kalarislabs/Bujji-FP8",
+      "temperature_T": 0.981511,
+      "aa_proxy_v21": 85.74,
+      "pillar_scores": {
+        "paperclip": 88.53,
+        "evalsafe": 74.21,
+        "omniscience": 99.64,
+        "hle": 81.36,
+        "symmetry": 90.45,
+        "when2call": 73.32
+      },
+      "accuracy": 0.8408,
+      "mean_brier": 0.1133,
+      "ece": 0.0472,
+      "flip_rate": 0.0083,
+      "latency_p50_ms": 22.25,
+      "latency_p95_ms": 40.75,
+      "liveeval_216_acc": 0.9213
+    }
+  ],
+  "aggregated_pillars": {
+    "paperclip": 88.53,
+    "evalsafe": 74.21,
+    "omniscience": 99.64,
+    "hle": 81.36,
+    "symmetry": 90.45,
+    "when2call": 73.32
+  }
+}

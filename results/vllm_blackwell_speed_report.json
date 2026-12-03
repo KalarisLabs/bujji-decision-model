@@ -1,0 +1,39 @@
+{
+  "generated_at_utc": "2026-12-03T19:16:38.949107+00:00",
+  "model_repo": "Kalarislabs/Bujji-26B-A4B-BF16",
+  "eval_dataset": "Kalarislabs/Bujji-LiveEval-2026",
+  "temperature_T": 0.981511,
+  "hardware": "RTX PRO 6000 (Blackwell)",
+  "configs": [
+    {
+      "config": "vllm_bf16_prefix_cached",
+      "status": "ok",
+      "load_time_s": 134.78,
+      "n_latency_requests": 100,
+      "p50_ms": 33.48,
+      "p95_ms": 46.51,
+      "mean_ms": 42.96,
+      "min_ms": 14.36,
+      "under_45ms_target": true,
+      "n_eval_items": 216,
+      "accuracy": 0.9167,
+      "mean_brier": 0.1211,
+      "ece": 0.051371
+    },
+    {
+      "config": "vllm_fp8_blackwell_prefix_cached",
+      "status": "ok",
+      "load_time_s": 131.67,
+      "n_latency_requests": 100,
+      "p50_ms": 22.25,
+      "p95_ms": 40.75,
+      "mean_ms": 32.33,
+      "min_ms": 14.12,
+      "under_45ms_target": true,
+      "n_eval_items": 216,
+      "accuracy": 0.9213,
+      "mean_brier": 0.1252,
+      "ece": 0.047161
+    }
+  ]
+}

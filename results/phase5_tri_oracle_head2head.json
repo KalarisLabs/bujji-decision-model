@@ -1,0 +1,45 @@
+{
+  "generated_at_utc": "2026-12-03T19:21:24.484856+00:00",
+  "eval_dataset": "Kalarislabs/Bujji-LiveEval-2026",
+  "bujji_s2_ref_acc_80": 0.9875,
+  "oracles": {
+    "typesafe/jev-1.14": {
+      "status": "sync_inference_requires_deployment_token",
+      "error": "AuthenticationError: Error code: 401 - {'message': 'Invalid or inactive API key', 'type': 'authentication_error', 'param': None, 'code': 'invalid_api_key'}"
+    },
+    "openai/gpt-6.1-sol": {
+      "status": "sync_inference_requires_deployment_token",
+      "error": "AuthenticationError: Error code: 401 - {'message': 'Invalid or inactive API key', 'type': 'authentication_error', 'param': None, 'code': 'invalid_api_key'}"
+    },
+    "mistral-small-2603": {
+      "n_items": 216,
+      "accuracy": 0.9028,
+      "spent_usd": 0.0269,
+      "by_pillar_acc": {
+        "evalsafe": 0.7561,
+        "hle": 1.0,
+        "omniscience": 0.9756,
+        "paperclip": 0.9242,
+        "symmetry": 0.9167,
+        "when2call": 0.9286
+      }
+    }
+  },
+  "whitecircle_probe": {
+    "ok": true,
+    "url": "https://us.whitecircle.ai/api/session/check",
+    "status": 200,
+    "latency_ms": 988.23,
+    "response": {
+      "session": {
+        "flagged": false,
+        "internal_session_id": "01a23d5a-b420-7e82-914e-1fadf22d67f0",
+        "external_session_id": "bujji-probe-1796325683",
+        "policies": {},
+        "note": "No policies configured for this deployment"
+      },
+      "artifacts": []
+    }
+  },
+  "whitecircle_cache_spent_usd": 0.0
+}
