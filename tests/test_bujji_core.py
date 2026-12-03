@@ -329,3 +329,85 @@ def test_autopilot_state_ceilings_and_drex_charts(tmp_path: Path):
         path = Path(p)
         assert path.suffix == ".png" and path.exists()
         assert path.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
+
+
+def test_industry_benchmark_suite_no_shortcuts():
+    import ast
+    from bujji.evals.industry_benchmark_core import (
+        AA_ABSTENTION_PHRASINGS,
+        build_symmetry_variants,
+        compute_bundle_all_or_nothing_rate,
+        compute_decidebench_metrics,
+        compute_selective_risk,
+        fit_and_eval_split_temperature,
+        grade_gsm8k_response,
+        grade_ifeval_response,
+        pick_abstention_phrasing,
+        score_industry_suite,
+        shuffle_options_seeded,
+    )
+    from scripts.launch_industry_benchmark_hf_job import build_industry_eval_container_script
+
+    # 1. Option shuffling distributes gold_idx across slots and preserves gold option text
+    opts = ["Alpha", "Beta", "Gamma", "Delta", "Epsilon"]
+    seen_positions = set()
+    for i in range(40):
+        shuffled, g_idx = shuffle_options_seeded(opts, gold_idx_1based=1, seed=42, item_id=f"item_{i}")
+        assert shuffled[g_idx - 1] == "Alpha"
+        seen_positions.add(g_idx)
+    assert len(seen_positions) >= 4
+
+    # 2. 10 distinct rotating abstention phrasings
+    assert len(AA_ABSTENTION_PHRASINGS) == 10
+    assert len({pick_abstention_phrasing(f"id_{i}", seed=42) for i in range(50)}) == 10
+
+    # 3. All 3 AA-Symmetry transforms produced (reversal, label_swap, yes_no_negation)
+    base_items = [
+        {"id": "b1", "pillar": "evalsafe", "context": "ctx", "question": "Approve?", "options": ["Yes", "No"], "gold_idx": 1},
+        {"id": "b2", "pillar": "hle", "context": "ctx", "question": "Pick one", "options": ["A", "B", "C", "D"], "gold_idx": 2},
+    ]
+    twins = build_symmetry_variants(base_items, max_base=10)
+    transforms = {t["symmetry_transform"] for t in twins}
+    assert {"option_reversal", "label_swap", "yes_no_negation"} <= transforms
+
+    # 4. DecideBench pair accuracy fails pair when 1 of 2 items is wrong
+    db = compute_decidebench_metrics([
+        {"id": "p1a", "pair_id": "p1", "probs": [0.9, 0.1], "gold_idx": 1},
+        {"id": "p1b", "pair_id": "p1", "probs": [0.9, 0.1], "gold_idx": 2},
+    ])
+    assert db["item_accuracy"] == 0.5 and db["pair_accuracy"] == 0.0
+
+    # 5. 5-Q bundle All-or-Nothing fails document if 1 of 5 sub-questions is wrong
+    bundle_recs = [
+        {"id": f"q{i}", "doc_id": "doc_1", "probs": ([0.1, 0.9] if i == 4 else [0.9, 0.1]), "gold_idx": 1}
+        for i in range(5)
+    ]
+    assert compute_bundle_all_or_nothing_rate(bundle_recs) == 0.0
+
+    # 6. Selective risk @ >= 0.90 confidence
+    sr = compute_selective_risk([0.95, 0.92, 0.60], [1, 0, 1])
+    assert sr["tau_0.90"]["n_accepted"] == 2 and sr["tau_0.90"]["error_rate"] == 0.5
+
+    # 7. Split temperature scaling handles variable option counts cleanly
+    temp_res = fit_and_eval_split_temperature(
+        [[3.0, 0.1], [0.2, 2.5, 0.1], [2.2, 0.3], [0.1, 0.2, 2.8, 0.0]],
+        [1, 2, 1, 3],
+    )
+    assert 0.2 <= temp_res["temperature_T"] <= 5.0
+
+    # 8. Generative GSM8K & IFEval graders
+    assert grade_gsm8k_response("Step 1: 18/2 = 9\n#### 9", "Work #### 9") is True
+    assert grade_gsm8k_response("Answer is 11", "Work #### 9") is False
+    ife_ok = grade_ifeval_response("hello world without punctuation", ["punctuation:no_comma", "change_case:english_lowercase"], [{}, {}])
+    assert ife_ok["prompt_strict_pass"] is True
+    ife_bad = grade_ifeval_response("Hello, World", ["punctuation:no_comma", "change_case:english_lowercase"], [{}, {}])
+    assert ife_bad["prompt_strict_pass"] is False
+
+    # 9. Full industry suite aggregator + valid Python syntax on container script
+    suite_recs = [
+        {"id": "pc1", "doc_id": "d1", "pillar": "paperclip", "suite": "typed_decisions", "options": ["A", "B"], "probs": [0.9, 0.1], "gold_idx": 1},
+        {"id": "w1", "doc_id": "w1", "pillar": "when2call", "suite": "when2call", "options": ["A", "B"], "probs": [0.9, 0.1], "gold_idx": 1},
+    ]
+    summary = score_industry_suite(suite_recs, general_cap_base={"gsm8k": 80.0, "ifeval": 78.0}, general_cap_tuned={"gsm8k": 79.5, "ifeval": 77.5})
+    assert summary["general_capability_gate"]["passed"] is True
+    ast.parse(build_industry_eval_container_script())
