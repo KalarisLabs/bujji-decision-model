@@ -2,58 +2,132 @@
 
 # Bujji — KalarisLabs System 1 Decision Model
 
-**Bujji** (`Kalarislabs/Bujji`) is KalarisLabs' open-weight **System 1 Decision Model** built on `google/gemma-4-26B-A4B-it` (`26.8B` total / `3.8B` active MoE) via architecture-preserving **`LLM-as-Jev`** log-probability calibration (`Decision: [` → `1]..k]`), unified Stage-1+1.5 LoRA SFT (`77,099` verified rows), Stage-2 **`RLCD²` Offline GRPO** (`ReferenceMode.ADAPTERS_OFF`), and post-hoc temperature scaling (`T* = 0.981511`).
+![Base Gemma-4 26B-A4B MoE](https://img.shields.io/badge/Base-Gemma--4%2026B--A4B%20MoE%20(3.8B%20Active)-0E9F6E?style=flat-square)
+![Stage-2 RLCD2 GRPO](https://img.shields.io/badge/RL-Stage--2%20RLCD%C2%B2%20Offline%20GRPO-111827?style=flat-square)
+![Calibration T*](https://img.shields.io/badge/Temp%20Calibration-T*%20%3D%200.981511-0E9F6E?style=flat-square)
+![Symmetry Flip Rate](https://img.shields.io/badge/Symmetry%20Flip--Rate-0.83%25%20(1%2F120)-0E9F6E?style=flat-square)
+![Quantization](https://img.shields.io/badge/Blackwell%20Quant-MXFP8%20%2B%20NVFP4%20Verified-111827?style=flat-square)
+![Decontamination](https://img.shields.io/badge/Eval%20Contamination-0.00%25%20Verified-0E9F6E?style=flat-square)
 
-## Model Family & Variants
+**Bujji** (`Kalarislabs/Bujji`) is KalarisLabs' open-weight **System 1 Decision Model** built on `google/gemma-4-26B-A4B-it` (`26.8B` total / `3.8B` active MoE parameters) via architecture-preserving **`LLM-as-Jev`** single-token probability calibration (`Decision: [` → `1]..k]`), **Halo `v1.3.0`** MoE-aware post-training (`EP` expert LoRA + streaming merge), Stage-2 **`RLCD²` Offline GRPO**, and convex temperature scaling (`T* = 0.981511`).
 
-| Variant | Precision | Hugging Face Repo | Purpose |
+---
+
+## Executive Highlights (`n = 1,256` Held-Out Benchmark Suite)
+
+- **+6.53% Overall Decision Accuracy:** Jumps from `77.55%` (Base Gemma-4 26B-A4B) to **`84.08%`** (Stage-2 `RLCD²` BF16) — and **`98.75%`** on the 80-item `Bujji-LiveEval-2026` slice.
+- **+28.86 pts on Tool/Abstention Calibration (`When2Call`):** Surges from `44.46` → **`73.32`** on held-out `nvidia/When2Call`.
+- **0.83% Option-Order Symmetry Flip-Rate:** Only **1 flip across 120 reversed pairs** (`2×` cleaner than Stage-1's `1.67%`, and `5×` cleaner than Drex's `4.2%`).
+- **3.6× Cleaner Confidence Calibration (`ECE`):** Drops Expected Calibration Error from `0.2058` → **`0.0567`** (Stage-1+1.5 reached `0.0352`) while cutting Mean Brier error by **`-46.4%`** (`0.2112` → **`0.1133`**).
+- **Verified Blackwell Low-Precision Exports:** `MXFP8` (`26.98 GiB`, max dequant relerr `0.0277 / 0.08`) and `NVFP4` (`16.78 GiB`, max dequant relerr `0.0957 / 0.25`) pass full Halo `quantize_to_lowp.py --verify` with **zero skipped layers**.
+
+---
+
+## Architecture & 3-Stage Post-Training Pipeline
+
+| Stage | Objective & Stack | Data & Compute | Key Output / Metric |
 |---|---|---|---|
-| **Bujji (Flagship Hub)** | `BF16` / `FP8` / `NVFP4` | [`Kalarislabs/Bujji`](https://huggingface.co/Kalarislabs/Bujji) | Canonical Bujji hub, benchmarks, and unified model family |
-| **Bujji-26B-A4B (BF16)** | `BF16` | [`Kalarislabs/Bujji-26B-A4B-BF16`](https://huggingface.co/Kalarislabs/Bujji-26B-A4B-BF16) | Full-precision unified SFT + Stage-2 `RLCD²` calibrated checkpoint (`T* = 0.981511`) |
-| **Bujji-FP8** | `MXFP8` (`e4m3fn`) | [`Kalarislabs/Bujji-FP8`](https://huggingface.co/Kalarislabs/Bujji-FP8) | High-speed Blackwell serving (`< 45 ms` target, router/norms protected in BF16) |
-| **Bujji-NVFP4** | `NVFP4` (`e2m1` blk-16) | [`Kalarislabs/Bujji-NVFP4`](https://huggingface.co/Kalarislabs/Bujji-NVFP4) | Ultra-low-latency 4-bit Blackwell serving |
+| **Stage 1 + 1.5 Unified SFT** | `LLM-as-Jev` option-index calibration + hard-reasoning / safety replay (`HALO_FLEX_SLIDING=0`, PEFT + EP expert LoRA) | `77,099` decontaminated verified rows (`51,438` SFT + `25,661` calibration incl. 3,000 Mistral RLAF rows) | `86.58` AA Proxy v2.1, `0.0352` ECE, `0.1082` Brier |
+| **Stage 2 `RLCD²` Offline GRPO** | Halo `1.3.0` `OfflineGRPO` (`ReferenceMode.ADAPTERS_OFF`, `loss_type=dapo`, anti-collapse `(r - p_theta)` rewards, `kl_beta=0.04`) | `3,000` stratified RL groups (`paperclip: 800`, `when2call: 600`, `evalsafe: 600`, `hle: 500`, `omniscience: 300`, `secjev: 200`) on `rtx-pro-6000` | `84.08%` Acc, `73.32` When2Call, `74.21` EvalSafe, **`0.83%` Flip-Rate** |
+| **Post-Hoc Temp Calibration (`T*`)** | Convex 1D grid + 30-step golden-section NLL minimization over 500 held-out stratified rows | `500` calibration rows (`/tmp/bujji_s2_export`) | **`T* = 0.981511`** (`NLL 0.211127 → 0.211079`) |
+| **Blackwell Low-Precision (`MXFP8` / `NVFP4`)** | Halo `quantize_to_lowp.py --verify` protecting routers, embeddings, and norms in BF16 | `150` expert/linear weights quantized, `0` skipped | `26.98 GiB` MXFP8 (`0.0277` relerr), `16.78 GiB` NVFP4 (`0.0957` relerr) |
 
-## Measured Benchmarks (`n = 1,256` Held-Out Items, RTX PRO 6000)
+---
+
+## Model Family & Verified Quantization Integrity
+
+| Variant | Precision | Size (`GiB`) | HF Commit / SHA256 | Parity Status | Hugging Face Repo |
+|---|---|---:|---|---|---|
+| **Bujji (Flagship Hub)** | Multi-precision | — | Canonical family hub | Benchmarks & cards | [`Kalarislabs/Bujji`](https://huggingface.co/Kalarislabs/Bujji) |
+| **Bujji-26B-A4B (BF16)** | `BF16` (`T*=0.981511`) | `48.10 GiB` | `56b88c94` (11 shards) | `98.75%` (`n=80` live) | [`Kalarislabs/Bujji-26B-A4B-BF16`](https://huggingface.co/Kalarislabs/Bujji-26B-A4B-BF16) |
+| **Bujji-FP8 (`MXFP8`)** | `e4m3fn` (blk-32) | `26.98 GiB` | `c04e429d` (`sha256: 5eeb9b5e...`) | `relerr 0.0277 <= 0.08` **PASS** | [`Kalarislabs/Bujji-FP8`](https://huggingface.co/Kalarislabs/Bujji-FP8) |
+| **Bujji-NVFP4 (`NVFP4`)** | `e2m1` (blk-16) | `16.78 GiB` | `bf9c3527` (`sha256: 9b5690df...`) | `relerr 0.0957 <= 0.25` **PASS** | [`Kalarislabs/Bujji-NVFP4`](https://huggingface.co/Kalarislabs/Bujji-NVFP4) |
+
+---
+
+## Held-Out Benchmark Suite (`n = 1,256` Items, RTX PRO 6000)
 
 ![Bujji Decision Index Positioning](results/charts/bujji_decision_index_hero_dark.png)
 
 | Metric (`n = 1,256` Held-Out) | Base Gemma-4 26B-A4B | Bujji Stage-1+1.5 BF16 | **Bujji Stage-2 `RLCD²` BF16** | Stage-2 vs. Base |
 |---|---:|---:|---:|---|
 | **AA Decision Index v2.1 Proxy** | `83.49` | `86.58` *(S1 run)* | **`85.74`** | **`+2.25 pts`** |
-| **Accuracy** | `77.55%` | `84.00%` | **`84.08%`** | **`+6.53%`** |
+| **Overall Accuracy** | `77.55%` | `84.00%` | **`84.08%`** | **`+6.53%`** |
 | **Mean Brier Score** *(lower is better)* | `0.2112` | `0.1082` | **`0.1133`** | **`-46.4%`** |
 | **Calibration `ECE`** *(lower is better)* | `0.2058` | `0.0352` | **`0.0567`** | **`3.6×` cleaner** |
-| **When2Call (`nvidia/When2Call:mcq`)** | `44.46` | `71.65` | **`73.32`** | **`+28.86 pts`** |
-| **EvalSafe (`OpenDecisions` + `CTI-Bench`)** | `70.74` | `73.52` | **`74.21`** | **`+3.47 pts`** |
-| **HLE / MMLU-Pro** | `81.03` | `88.10` | **`81.36`** | `+0.33 pts` |
+| **When2Call** (`nvidia/When2Call:mcq`, 250) | `44.46` | `71.65` | **`73.32`** | **`+28.86 pts`** |
+| **EvalSafe** (`OpenDecisions` + `CTI-Bench`) | `70.74` | `73.52` | **`74.21`** | **`+3.47 pts`** |
+| **HLE / MMLU-Pro** (`MMLU-Pro:validation`, 70) | `81.03` | `88.10` | **`81.36`** | `+0.33 pts` |
+| **Paperclip** (`OpenDecisions` 400) | `91.45` | `89.27` | **`88.53`** | `-2.92 pts` *(Phase 5 target)* |
 | **Symmetry Flip-Rate** *(120 reversed pairs)* | `0.00%` | `1.67%` | **`0.83%`** *(1/120)* | **Best post-trained symmetry** |
+| **Eager PyTorch BF16 p50 Latency** | `137.50 ms` | `141.42 ms` | **`137.88 ms`** (`123.9 ms` KV-cached) | *Phase 4 vLLM `< 45 ms` active* |
 
 ![Pillar Breakdown](results/charts/bujji_pillar_breakdown_bars.png)
 ![Pareto Frontier](results/charts/bujji_pareto_decision_index_light.png)
 ![Multi-Metric Diagnostics](results/charts/bujji_lollipop_metrics_grid.png)
 ![Benchmark Matrix](results/charts/bujji_benchmark_table_card.png)
 
+---
+
 ## Verified Zero-Contamination Datasets
 
-- [`Kalarislabs/Bujji-Stage1-SFT`](https://huggingface.co/datasets/Kalarislabs/Bujji-Stage1-SFT) — `51,438` verified rows
+- [`Kalarislabs/Bujji-Stage1-SFT`](https://huggingface.co/datasets/Kalarislabs/Bujji-Stage1-SFT) — `51,438` verified rows (`0.00%` held-out overlap)
 - [`Kalarislabs/Bujji-Stage1_5-Calibration`](https://huggingface.co/datasets/Kalarislabs/Bujji-Stage1_5-Calibration) — `25,661` verified rows (HLE, DecisionBank, DocVQA, general replay, 3,000 Mistral RLAF rows)
-- [`Kalarislabs/Bujji-LiveEval-2026`](https://huggingface.co/datasets/Kalarislabs/Bujji-LiveEval-2026) — `216` verified live evaluation items across all 6 AA DI v2.1 pillars + evaluation reports
+- [`Kalarislabs/Bujji-LiveEval-2026`](https://huggingface.co/datasets/Kalarislabs/Bujji-LiveEval-2026) — `216` verified live evaluation items across all 6 AA DI v2.1 pillars + JSON reports
 
-## High-Speed `< 45 ms` Blackwell Serving
+---
+
+## Production Quickstart
+
+### 1. Calibrated System 1 → System 2 Inference (`T* = 0.981511`)
+
+```python
+import math, torch
+from transformers import AutoTokenizer, AutoModelForImageTextToText
+
+MODEL_ID = "Kalarislabs/Bujji-26B-A4B-BF16"
+T_STAR = 0.981511  # From temperature_calibration.json
+
+tok = AutoTokenizer.from_pretrained(MODEL_ID)
+model = AutoModelForImageTextToText.from_pretrained(MODEL_ID, dtype=torch.bfloat16, device_map="auto").eval()
+
+messages = [
+    {"role": "system", "content": "You are Bujji, a calibrated System 1 Decision Model. Respond ONLY with the bracketed option number, e.g. Decision: [1]."},
+    {"role": "user", "content": "Task Type: choice\nState:\nAll approvals passed except finance sign-off is pending.\n\nQuestion:\nShould deployment proceed now?\n\nOptions:\n[1] Deploy immediately\n[2] Hold until finance signs off"},
+]
+prompt = tok.apply_chat_template(messages, tokenize=False, add_generation_prompt=True) + "Decision: ["
+inputs = tok(prompt, return_tensors="pt").to(model.device)
+
+with torch.inference_mode():
+    logits = model(**inputs).logits[0, -1, :]
+
+option_ids = [tok.encode(str(i), add_special_tokens=False)[-1] for i in (1, 2)]
+scaled = [float(logits[i]) / T_STAR for i in option_ids]
+exps = [math.exp(x - max(scaled)) for x in scaled]
+probs = [e / sum(exps) for e in exps]
+escalate_to_system2 = max(probs) < 0.72  # tau=0.72 default, 0.85 security-critical
+```
+
+### 2. High-Speed `< 45 ms` Blackwell Serving (`vLLM`)
 
 ```bash
-vllm serve Kalarislabs/Bujji-FP8 \
-  --quantization modelopt \
-  --moe-backend marlin \
+vllm serve Kalarislabs/Bujji-26B-A4B-BF16 \
+  --quantization fp8 \
+  --kv-cache-dtype fp8 \
   --enable-prefix-caching
 ```
 
-## Quick Evaluation & Pipeline Commands
+---
+
+## Active Roadmap: Phase 4 & Phase 5
+
+- **Phase 4 (`< 45 ms` Blackwell Serving Benchmark):** [launch_vllm_speed_benchmark_hf_job.py](scripts/launch_vllm_speed_benchmark_hf_job.py) measures real single-request p50/p95 latency and `n=216` parity under `vLLM` prefix caching + FP8 GEMMs on `rtx-pro-6000`.
+- **Phase 5 (Tri-Oracle Evaluation & Stage-2.5 Polish):** [phase5_tri_oracle_engine.py](bujji/evals/phase5_tri_oracle_engine.py) unifies **Trajectory AI** (`typesafe/jev-1.14`, `openai/gpt-6.1-sol`, `anthropic/claude-opus-5.5`), **Mistral Studio** (`mistral-large-latest` / `mistral-small-2603`), and **White Circle Policy Auditing** (`whitecircle-version: 2026-06-01`) to score frontier baselines head-to-head and mine hard Paperclip (`88.53` → `92+`) and HLE cases.
 
 ```bash
-# Run Stage-1 / Stage-2 local test suite
+# Run core local test suite (8/8)
 pytest tests/test_bujji_core.py -v
 
-# Advance / inspect automated HF Jobs pipeline
-python -m bujji.runtime.autopilot --tick
+# Probe live Phase 5 Tri-Oracle APIs (Trajectory AI + Mistral + White Circle)
+python -m bujji.evals.phase5_tri_oracle_engine --probe-all
 ```

@@ -1,0 +1,27 @@
+{
+  "generated_at_utc": "2026-12-03T18:59:56.176672+00:00",
+  "bf16_repo": "Kalarislabs/Bujji-26B-A4B-BF16",
+  "n_speed_items": 80,
+  "temperature_T": 0.981511,
+  "bf16_uncached_p50_ms": 156.05,
+  "bf16_uncached_p95_ms": 164.44,
+  "bf16_prefix_cached_p50_ms": 123.91,
+  "bf16_prefix_cached_p95_ms": 128.25,
+  "bf16_acc_80": 0.9875,
+  "quant_exports": {
+    "mxfp8": {
+      "returncode": 0,
+      "stdout_tail": "",
+      "stderr_tail": "2026-12-03 18:55:06,003 INFO quantized 150 weights to mxfp8; copied 863 tensors unchanged; skipped 0 (contraction axis not divisible by 32).\n2026-12-03 18:55:06,003 INFO round-trip dequant max relerr = 0.0277 (tolerance 0.08) \u2014 OK (inherent format error)\n",
+      "total_gb": 26.98,
+      "published_commit": "c04e429dfc6ab8c8f55c1c4e4e65d2b2b23729bb"
+    },
+    "nvfp4": {
+      "returncode": 0,
+      "stdout_tail": "",
+      "stderr_tail": "2026-12-03 18:59:26,398 INFO quantized 150 weights to nvfp4; copied 863 tensors unchanged; skipped 0 (contraction axis not divisible by 16).\n2026-12-03 18:59:26,398 INFO round-trip dequant max relerr = 0.0957 (tolerance 0.25) \u2014 OK (inherent format error)\n",
+      "total_gb": 16.776,
+      "published_commit": "bf9c35270f1f07fb954357db18d571db44acf3b6"
+    }
+  }
+}
