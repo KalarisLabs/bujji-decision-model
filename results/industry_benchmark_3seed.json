@@ -1,0 +1,585 @@
+{
+  "evaluated_at_utc": "2026-12-03T19:32:22.010795+00:00",
+  "seeds": [
+    42,
+    1337,
+    2026
+  ],
+  "n_base_items": 1886,
+  "models": {
+    "base": {
+      "name": "Base Gemma-4 26B-A4B",
+      "model_id": "google/gemma-4-26B-A4B-it",
+      "aa_proxy_v21": 86.96,
+      "aa_proxy_v21_std": 0.29,
+      "accuracy": 0.8014,
+      "mean_brier": 0.1864,
+      "ece": 0.1822,
+      "flip_rate": 0.0,
+      "latency_p50_ms": 135.21,
+      "temperature_split_fit": null,
+      "selective_risk": {
+        "tau_0.72": {
+          "threshold": 0.72,
+          "n_accepted": 1851,
+          "coverage": 0.9814,
+          "accuracy": 0.8071,
+          "error_rate": 0.1929
+        },
+        "tau_0.85": {
+          "threshold": 0.85,
+          "n_accepted": 1815,
+          "coverage": 0.9624,
+          "accuracy": 0.816,
+          "error_rate": 0.184
+        },
+        "tau_0.90": {
+          "threshold": 0.9,
+          "n_accepted": 1794,
+          "coverage": 0.9512,
+          "accuracy": 0.8194,
+          "error_rate": 0.1806
+        }
+      },
+      "suite_breakdown": {
+        "bujji_live_eval": {
+          "n_items": 216,
+          "accuracy": 0.9352,
+          "all_or_nothing_bundle_rate": 0.8649
+        },
+        "decidebench": {
+          "n_items": 258,
+          "accuracy": 0.8682,
+          "pair_accuracy": 0.7597
+        },
+        "typed_decisions": {
+          "n_items": 6,
+          "accuracy": 0.8333,
+          "all_or_nothing_bundle_rate": 0.6667
+        },
+        "when2call": {
+          "n_items": 250,
+          "accuracy": 0.468
+        },
+        "open_decisions": {
+          "n_items": 300,
+          "accuracy": 0.9367
+        },
+        "cti_bench": {
+          "n_items": 200,
+          "accuracy": 0.695
+        },
+        "arc_challenge": {
+          "n_items": 150,
+          "accuracy": 0.9533
+        },
+        "mmlu_pro_mcq": {
+          "n_items": 150,
+          "accuracy": 0.5067
+        },
+        "secjev_prompt_injections": {
+          "n_items": 116,
+          "accuracy": 0.819
+        },
+        "aa_symmetry": {
+          "n_items": 240,
+          "accuracy": 0.925
+        }
+      },
+      "general_capability_scores": {
+        "gsm8k": 75.0,
+        "ifeval": 87.5
+      },
+      "per_seed": [
+        {
+          "seed": 42,
+          "aa_proxy_v21": 87.3049,
+          "pillar_scores": {
+            "paperclip": 96.296,
+            "evalsafe": 83.9422,
+            "omniscience": 100.0,
+            "hle": 77.0902,
+            "symmetry": 92.3494,
+            "when2call": 54.0882
+          },
+          "accuracy": 0.8054,
+          "mean_brier": 0.1837,
+          "ece": 0.1783,
+          "flip_rate": 0.0,
+          "latency_p50_ms": 135.22
+        },
+        {
+          "seed": 1337,
+          "aa_proxy_v21": 86.9779,
+          "pillar_scores": {
+            "paperclip": 96.292,
+            "evalsafe": 84.1664,
+            "omniscience": 99.9998,
+            "hle": 76.117,
+            "symmetry": 92.3493,
+            "when2call": 51.9547
+          },
+          "accuracy": 0.8012,
+          "mean_brier": 0.1855,
+          "ece": 0.1822,
+          "flip_rate": 0.0,
+          "latency_p50_ms": 135.12
+        },
+        {
+          "seed": 2026,
+          "aa_proxy_v21": 86.5959,
+          "pillar_scores": {
+            "paperclip": 96.2853,
+            "evalsafe": 84.3766,
+            "omniscience": 99.9999,
+            "hle": 74.7147,
+            "symmetry": 92.3495,
+            "when2call": 49.9424
+          },
+          "accuracy": 0.7975,
+          "mean_brier": 0.1899,
+          "ece": 0.1862,
+          "flip_rate": 0.0,
+          "latency_p50_ms": 135.29
+        }
+      ]
+    },
+    "bujji_bf16": {
+      "name": "Bujji-26B-A4B (BF16)",
+      "model_id": "Kalarislabs/Bujji-26B-A4B-BF16",
+      "aa_proxy_v21": 85.14,
+      "aa_proxy_v21_std": 1.0,
+      "accuracy": 0.8411,
+      "mean_brier": 0.1164,
+      "ece": 0.0339,
+      "flip_rate": 0.025,
+      "latency_p50_ms": 135.61,
+      "temperature_split_fit": {
+        "temperature_T": 1.426273,
+        "ece_before": 0.0587,
+        "ece_after": 0.0192
+      },
+      "selective_risk": {
+        "tau_0.72": {
+          "threshold": 0.72,
+          "n_accepted": 1494,
+          "coverage": 0.7922,
+          "accuracy": 0.923,
+          "error_rate": 0.077
+        },
+        "tau_0.85": {
+          "threshold": 0.85,
+          "n_accepted": 1222,
+          "coverage": 0.6479,
+          "accuracy": 0.9574,
+          "error_rate": 0.0426
+        },
+        "tau_0.90": {
+          "threshold": 0.9,
+          "n_accepted": 1042,
+          "coverage": 0.5525,
+          "accuracy": 0.9693,
+          "error_rate": 0.0307
+        }
+      },
+      "suite_breakdown": {
+        "bujji_live_eval": {
+          "n_items": 216,
+          "accuracy": 0.9259,
+          "all_or_nothing_bundle_rate": 0.8378
+        },
+        "decidebench": {
+          "n_items": 258,
+          "accuracy": 0.876,
+          "pair_accuracy": 0.7752
+        },
+        "typed_decisions": {
+          "n_items": 6,
+          "accuracy": 0.6667,
+          "all_or_nothing_bundle_rate": 0.3333
+        },
+        "when2call": {
+          "n_items": 250,
+          "accuracy": 0.716
+        },
+        "open_decisions": {
+          "n_items": 300,
+          "accuracy": 0.9267
+        },
+        "cti_bench": {
+          "n_items": 200,
+          "accuracy": 0.715
+        },
+        "arc_challenge": {
+          "n_items": 150,
+          "accuracy": 0.96
+        },
+        "mmlu_pro_mcq": {
+          "n_items": 150,
+          "accuracy": 0.54
+        },
+        "secjev_prompt_injections": {
+          "n_items": 116,
+          "accuracy": 0.8448
+        },
+        "aa_symmetry": {
+          "n_items": 240,
+          "accuracy": 0.9292
+        }
+      },
+      "general_capability_scores": {
+        "gsm8k": 95.0,
+        "ifeval": 87.5
+      },
+      "per_seed": [
+        {
+          "seed": 42,
+          "aa_proxy_v21": 86.5533,
+          "pillar_scores": {
+            "paperclip": 88.4706,
+            "evalsafe": 84.3249,
+            "omniscience": 99.3253,
+            "hle": 77.8984,
+            "symmetry": 90.5648,
+            "when2call": 71.9508
+          },
+          "accuracy": 0.8415,
+          "mean_brier": 0.12,
+          "ece": 0.0612,
+          "flip_rate": 0.025,
+          "latency_p50_ms": 136.15
+        },
+        {
+          "seed": 1337,
+          "aa_proxy_v21": 84.4155,
+          "pillar_scores": {
+            "paperclip": 85.0633,
+            "evalsafe": 82.2556,
+            "omniscience": 97.6305,
+            "hle": 78.4739,
+            "symmetry": 87.6213,
+            "when2call": 69.9934
+          },
+          "accuracy": 0.8462,
+          "mean_brier": 0.1114,
+          "ece": 0.0207,
+          "flip_rate": 0.025,
+          "latency_p50_ms": 135.3
+        },
+        {
+          "seed": 2026,
+          "aa_proxy_v21": 84.4595,
+          "pillar_scores": {
+            "paperclip": 87.2392,
+            "evalsafe": 81.8717,
+            "omniscience": 97.1165,
+            "hle": 76.2354,
+            "symmetry": 87.7047,
+            "when2call": 68.485
+          },
+          "accuracy": 0.8356,
+          "mean_brier": 0.1177,
+          "ece": 0.0198,
+          "flip_rate": 0.025,
+          "latency_p50_ms": 135.38
+        }
+      ]
+    }
+  },
+  "versions": [
+    {
+      "name": "Base Gemma-4 26B-A4B",
+      "model_id": "google/gemma-4-26B-A4B-it",
+      "aa_proxy_v21": 86.96,
+      "aa_proxy_v21_std": 0.29,
+      "accuracy": 0.8014,
+      "mean_brier": 0.1864,
+      "ece": 0.1822,
+      "flip_rate": 0.0,
+      "latency_p50_ms": 135.21,
+      "temperature_split_fit": null,
+      "selective_risk": {
+        "tau_0.72": {
+          "threshold": 0.72,
+          "n_accepted": 1851,
+          "coverage": 0.9814,
+          "accuracy": 0.8071,
+          "error_rate": 0.1929
+        },
+        "tau_0.85": {
+          "threshold": 0.85,
+          "n_accepted": 1815,
+          "coverage": 0.9624,
+          "accuracy": 0.816,
+          "error_rate": 0.184
+        },
+        "tau_0.90": {
+          "threshold": 0.9,
+          "n_accepted": 1794,
+          "coverage": 0.9512,
+          "accuracy": 0.8194,
+          "error_rate": 0.1806
+        }
+      },
+      "suite_breakdown": {
+        "bujji_live_eval": {
+          "n_items": 216,
+          "accuracy": 0.9352,
+          "all_or_nothing_bundle_rate": 0.8649
+        },
+        "decidebench": {
+          "n_items": 258,
+          "accuracy": 0.8682,
+          "pair_accuracy": 0.7597
+        },
+        "typed_decisions": {
+          "n_items": 6,
+          "accuracy": 0.8333,
+          "all_or_nothing_bundle_rate": 0.6667
+        },
+        "when2call": {
+          "n_items": 250,
+          "accuracy": 0.468
+        },
+        "open_decisions": {
+          "n_items": 300,
+          "accuracy": 0.9367
+        },
+        "cti_bench": {
+          "n_items": 200,
+          "accuracy": 0.695
+        },
+        "arc_challenge": {
+          "n_items": 150,
+          "accuracy": 0.9533
+        },
+        "mmlu_pro_mcq": {
+          "n_items": 150,
+          "accuracy": 0.5067
+        },
+        "secjev_prompt_injections": {
+          "n_items": 116,
+          "accuracy": 0.819
+        },
+        "aa_symmetry": {
+          "n_items": 240,
+          "accuracy": 0.925
+        }
+      },
+      "general_capability_scores": {
+        "gsm8k": 75.0,
+        "ifeval": 87.5
+      },
+      "per_seed": [
+        {
+          "seed": 42,
+          "aa_proxy_v21": 87.3049,
+          "pillar_scores": {
+            "paperclip": 96.296,
+            "evalsafe": 83.9422,
+            "omniscience": 100.0,
+            "hle": 77.0902,
+            "symmetry": 92.3494,
+            "when2call": 54.0882
+          },
+          "accuracy": 0.8054,
+          "mean_brier": 0.1837,
+          "ece": 0.1783,
+          "flip_rate": 0.0,
+          "latency_p50_ms": 135.22
+        },
+        {
+          "seed": 1337,
+          "aa_proxy_v21": 86.9779,
+          "pillar_scores": {
+            "paperclip": 96.292,
+            "evalsafe": 84.1664,
+            "omniscience": 99.9998,
+            "hle": 76.117,
+            "symmetry": 92.3493,
+            "when2call": 51.9547
+          },
+          "accuracy": 0.8012,
+          "mean_brier": 0.1855,
+          "ece": 0.1822,
+          "flip_rate": 0.0,
+          "latency_p50_ms": 135.12
+        },
+        {
+          "seed": 2026,
+          "aa_proxy_v21": 86.5959,
+          "pillar_scores": {
+            "paperclip": 96.2853,
+            "evalsafe": 84.3766,
+            "omniscience": 99.9999,
+            "hle": 74.7147,
+            "symmetry": 92.3495,
+            "when2call": 49.9424
+          },
+          "accuracy": 0.7975,
+          "mean_brier": 0.1899,
+          "ece": 0.1862,
+          "flip_rate": 0.0,
+          "latency_p50_ms": 135.29
+        }
+      ]
+    },
+    {
+      "name": "Bujji-26B-A4B (BF16)",
+      "model_id": "Kalarislabs/Bujji-26B-A4B-BF16",
+      "aa_proxy_v21": 85.14,
+      "aa_proxy_v21_std": 1.0,
+      "accuracy": 0.8411,
+      "mean_brier": 0.1164,
+      "ece": 0.0339,
+      "flip_rate": 0.025,
+      "latency_p50_ms": 135.61,
+      "temperature_split_fit": {
+        "temperature_T": 1.426273,
+        "ece_before": 0.0587,
+        "ece_after": 0.0192
+      },
+      "selective_risk": {
+        "tau_0.72": {
+          "threshold": 0.72,
+          "n_accepted": 1494,
+          "coverage": 0.7922,
+          "accuracy": 0.923,
+          "error_rate": 0.077
+        },
+        "tau_0.85": {
+          "threshold": 0.85,
+          "n_accepted": 1222,
+          "coverage": 0.6479,
+          "accuracy": 0.9574,
+          "error_rate": 0.0426
+        },
+        "tau_0.90": {
+          "threshold": 0.9,
+          "n_accepted": 1042,
+          "coverage": 0.5525,
+          "accuracy": 0.9693,
+          "error_rate": 0.0307
+        }
+      },
+      "suite_breakdown": {
+        "bujji_live_eval": {
+          "n_items": 216,
+          "accuracy": 0.9259,
+          "all_or_nothing_bundle_rate": 0.8378
+        },
+        "decidebench": {
+          "n_items": 258,
+          "accuracy": 0.876,
+          "pair_accuracy": 0.7752
+        },
+        "typed_decisions": {
+          "n_items": 6,
+          "accuracy": 0.6667,
+          "all_or_nothing_bundle_rate": 0.3333
+        },
+        "when2call": {
+          "n_items": 250,
+          "accuracy": 0.716
+        },
+        "open_decisions": {
+          "n_items": 300,
+          "accuracy": 0.9267
+        },
+        "cti_bench": {
+          "n_items": 200,
+          "accuracy": 0.715
+        },
+        "arc_challenge": {
+          "n_items": 150,
+          "accuracy": 0.96
+        },
+        "mmlu_pro_mcq": {
+          "n_items": 150,
+          "accuracy": 0.54
+        },
+        "secjev_prompt_injections": {
+          "n_items": 116,
+          "accuracy": 0.8448
+        },
+        "aa_symmetry": {
+          "n_items": 240,
+          "accuracy": 0.9292
+        }
+      },
+      "general_capability_scores": {
+        "gsm8k": 95.0,
+        "ifeval": 87.5
+      },
+      "per_seed": [
+        {
+          "seed": 42,
+          "aa_proxy_v21": 86.5533,
+          "pillar_scores": {
+            "paperclip": 88.4706,
+            "evalsafe": 84.3249,
+            "omniscience": 99.3253,
+            "hle": 77.8984,
+            "symmetry": 90.5648,
+            "when2call": 71.9508
+          },
+          "accuracy": 0.8415,
+          "mean_brier": 0.12,
+          "ece": 0.0612,
+          "flip_rate": 0.025,
+          "latency_p50_ms": 136.15
+        },
+        {
+          "seed": 1337,
+          "aa_proxy_v21": 84.4155,
+          "pillar_scores": {
+            "paperclip": 85.0633,
+            "evalsafe": 82.2556,
+            "omniscience": 97.6305,
+            "hle": 78.4739,
+            "symmetry": 87.6213,
+            "when2call": 69.9934
+          },
+          "accuracy": 0.8462,
+          "mean_brier": 0.1114,
+          "ece": 0.0207,
+          "flip_rate": 0.025,
+          "latency_p50_ms": 135.3
+        },
+        {
+          "seed": 2026,
+          "aa_proxy_v21": 84.4595,
+          "pillar_scores": {
+            "paperclip": 87.2392,
+            "evalsafe": 81.8717,
+            "omniscience": 97.1165,
+            "hle": 76.2354,
+            "symmetry": 87.7047,
+            "when2call": 68.485
+          },
+          "accuracy": 0.8356,
+          "mean_brier": 0.1177,
+          "ece": 0.0198,
+          "flip_rate": 0.025,
+          "latency_p50_ms": 135.38
+        }
+      ]
+    }
+  ],
+  "aggregated_pillars": {
+    "paperclip": 86.92,
+    "evalsafe": 82.82,
+    "omniscience": 98.02,
+    "hle": 77.54,
+    "symmetry": 88.63,
+    "when2call": 70.14
+  },
+  "general_capability_gate": {
+    "passed": true,
+    "aggregate_drop_pct": -10.0,
+    "per_pillar_deltas_pct": {
+      "gsm8k": -20.0,
+      "ifeval": 0.0
+    }
+  }
+}
