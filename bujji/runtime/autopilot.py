@@ -187,7 +187,6 @@ def poll_and_advance(
                     try:
                         import shutil
                         from huggingface_hub import hf_hub_download
-                        from bujji.publish.package_submission import write_halo_submission_bundle
 
                         p = hf_hub_download(
                             state["artifacts"]["live_eval_dataset"],
@@ -197,11 +196,6 @@ def poll_and_advance(
                         )
                         Path("results").mkdir(parents=True, exist_ok=True)
                         shutil.copy2(p, "results/quant_and_speed_report.json")
-                        write_halo_submission_bundle(
-                            track="ft-gemma",
-                            team_lead_github="kalaris-labs",
-                            hf_model_repo=state["artifacts"]["bf16_model_repo"],
-                        )
                     except Exception:
                         pass
 

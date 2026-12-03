@@ -1,0 +1,96 @@
+{
+  "evaluated_at_utc": "2026-12-03T14:26:47Z",
+  "n_items": 1256,
+  "models": {
+    "base": {
+      "name": "Base Gemma-4 26B-A4B",
+      "model_id": "google/gemma-4-26B-A4B-it",
+      "temperature_T": 1.0,
+      "aa_proxy_v21": 84.3,
+      "pillar_scores": {
+        "paperclip": 92.44,
+        "evalsafe": 70.74,
+        "omniscience": 100.0,
+        "hle": 84.51,
+        "symmetry": 92.26,
+        "when2call": 44.46
+      },
+      "accuracy": 0.7779,
+      "mean_brier": 0.2093,
+      "ece": 0.2035,
+      "flip_rate": 0.0,
+      "latency_p50_ms": 139.35,
+      "latency_p95_ms": 148.89
+    },
+    "bujji_s1_bf16": {
+      "name": "Bujji-26B-A4B (BF16)",
+      "model_id": "Kalarislabs/Bujji-26B-A4B-BF16",
+      "temperature_T": 1.0,
+      "aa_proxy_v21": 86.58,
+      "pillar_scores": {
+        "paperclip": 89.27,
+        "evalsafe": 73.52,
+        "omniscience": 99.41,
+        "hle": 88.1,
+        "symmetry": 89.89,
+        "when2call": 71.65
+      },
+      "accuracy": 0.84,
+      "mean_brier": 0.1082,
+      "ece": 0.0352,
+      "flip_rate": 0.0167,
+      "latency_p50_ms": 141.42,
+      "latency_p95_ms": 150.42
+    }
+  },
+  "versions": [
+    {
+      "name": "Base Gemma-4 26B-A4B",
+      "model_id": "google/gemma-4-26B-A4B-it",
+      "temperature_T": 1.0,
+      "aa_proxy_v21": 84.3,
+      "pillar_scores": {
+        "paperclip": 92.44,
+        "evalsafe": 70.74,
+        "omniscience": 100.0,
+        "hle": 84.51,
+        "symmetry": 92.26,
+        "when2call": 44.46
+      },
+      "accuracy": 0.7779,
+      "mean_brier": 0.2093,
+      "ece": 0.2035,
+      "flip_rate": 0.0,
+      "latency_p50_ms": 139.35,
+      "latency_p95_ms": 148.89
+    },
+    {
+      "name": "Bujji-26B-A4B (BF16)",
+      "model_id": "Kalarislabs/Bujji-26B-A4B-BF16",
+      "temperature_T": 1.0,
+      "aa_proxy_v21": 86.58,
+      "pillar_scores": {
+        "paperclip": 89.27,
+        "evalsafe": 73.52,
+        "omniscience": 99.41,
+        "hle": 88.1,
+        "symmetry": 89.89,
+        "when2call": 71.65
+      },
+      "accuracy": 0.84,
+      "mean_brier": 0.1082,
+      "ece": 0.0352,
+      "flip_rate": 0.0167,
+      "latency_p50_ms": 141.42,
+      "latency_p95_ms": 150.42
+    }
+  ],
+  "aggregated_pillars": {
+    "paperclip": 89.27,
+    "evalsafe": 73.52,
+    "omniscience": 99.41,
+    "hle": 88.1,
+    "symmetry": 89.89,
+    "when2call": 71.65
+  }
+}

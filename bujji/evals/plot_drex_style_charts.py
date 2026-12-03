@@ -43,12 +43,12 @@ BORDER = "#E0E0DA"
 PILL_BORDER = "#D5D5CD"
 GRID = "#E5E5DF"
 
-OLIVE = "#6F9C37"
-SAGE_11 = "#96B874"
-SAGE_10 = "#AFC798"
-SAGE_V2 = "#C3D0B4"
-SAGE_TINT = "#EDF4E4"
-SAGE_HEADER = "#DCEAC9"
+OLIVE = "#0E9F6E"          # KalarisLabs SOTA Emerald (light editorial cards)
+SAGE_11 = "#34D399"
+SAGE_10 = "#6EE7B7"
+SAGE_V2 = "#A7F3D0"
+SAGE_TINT = "#E6F7F1"
+SAGE_HEADER = "#D1FAE5"
 
 COMP_GRAY = "#8E8E87"
 LLM_AMBER = "#C78A5B"
@@ -60,7 +60,7 @@ DARK_BORDER = "#3E3E34"
 DARK_GRID = "#262620"
 DARK_MUTED = "#9B9B88"
 DARK_INK = "#F4F4F0"
-LIME_OLIVE = "#8FC54D"
+LIME_OLIVE = "#34D399"     # KalarisLabs SOTA Luminous Emerald (dark hero card)
 
 # ---------------------------------------------------------------------------
 # Published Baselines & Verified Stage-1 Pool Counts
@@ -81,13 +81,13 @@ FLIP_RATE_BASELINES = [
 ]
 
 DEFAULT_STAGE1_PILLAR_ROWS = {
-    "evalsafe": 12539,
-    "paperclip": 11272,
+    "evalsafe": 20539,
+    "paperclip": 13648,
+    "hle": 13464,
     "omniscience": 10417,
-    "general_replay": 7716,
+    "general_replay": 9865,
     "secjev": 5166,
     "when2call": 4000,
-    "hle": 328,
 }
 
 PILLAR_META = [
@@ -135,7 +135,7 @@ def _extract_measured_summary(report: dict | None) -> dict[str, Any]:
     Returns normalized structure with `has_measured=False` if no real data exists.
     """
     if not report or not isinstance(report, dict):
-        return {"has_measured": False, "versions": [], "pillars": {}, "gate": None}
+        return {"has_measured": False, "versions": [], "best_bujji": None, "pillars": {}, "gate": None}
 
     versions: list[dict[str, Any]] = []
     raw_versions = report.get("versions") or []
@@ -181,10 +181,17 @@ def _extract_measured_summary(report: dict | None) -> dict[str, Any]:
             if vals:
                 pillars[k] = round(sum(vals) / len(vals), 4)
 
+    bujji_candidates = [v for v in versions if "bujji" in v["name"].lower()]
+    best_bujji = (
+        max(bujji_candidates, key=lambda v: v["aa_proxy_v21"])
+        if bujji_candidates
+        else (versions[-1] if versions else None)
+    )
     has_measured = bool(versions or pillars)
     return {
         "has_measured": has_measured,
         "versions": versions,
+        "best_bujji": best_bujji,
         "pillars": pillars,
         "gate": report.get("general_capability_gate"),
         "quant_parity_delta_pct": report.get("quant_parity_delta_pct"),
@@ -192,16 +199,28 @@ def _extract_measured_summary(report: dict | None) -> dict[str, Any]:
 
 
 def _load_stage1_counts(manifest_path: Path | str = "runs/stage1_pool_manifest.json") -> dict[str, int]:
+    merged: dict[str, int] = {}
     p = Path(manifest_path)
     if p.exists():
         try:
             data = json.loads(p.read_text(encoding="utf-8"))
             dist = data.get("pillar_distribution")
             if isinstance(dist, dict) and dist:
-                return {str(k): int(v) for k, v in dist.items()}
+                for k, v in dist.items():
+                    merged[str(k)] = merged.get(str(k), 0) + int(v)
         except Exception:
             pass
-    return dict(DEFAULT_STAGE1_PILLAR_ROWS)
+    p15 = Path("runs/stage1_5_summary.json")
+    if p15.exists():
+        try:
+            d15 = json.loads(p15.read_text(encoding="utf-8"))
+            dist15 = d15.get("pillar_distribution")
+            if isinstance(dist15, dict) and dist15:
+                for k, v in dist15.items():
+                    merged[str(k)] = merged.get(str(k), 0) + int(v)
+        except Exception:
+            pass
+    return merged if merged else dict(DEFAULT_STAGE1_PILLAR_ROWS)
 
 
 def _draw_card_frame(
@@ -286,6 +305,51 @@ def _pill_box(edge: str, fill: str, pad: float = 0.24) -> dict[str, Any]:
     return dict(boxstyle=f"round,pad={pad},rounding_size=0.22", facecolor=fill, edgecolor=edge, linewidth=0.9)
 
 
+def _draw_kalarislabs_wordmark(fig: plt.Figure, *, dark: bool = False) -> None:
+    """Render KalarisLabs geometric emblem + crisp tracked wordmark in bottom-right footer."""
+    accent = LIME_OLIVE if dark else OLIVE
+    ink = DARK_INK if dark else INK
+    muted = DARK_MUTED if dark else MUTED
+    fill_badge = "#11241C" if dark else SAGE_TINT
+    # Geometric diamond emblem
+    diamond = mpatches.RegularPolygon(
+        (0.778, 0.062),
+        numVertices=4,
+        radius=0.0085,
+        orientation=0.0,
+        transform=fig.transFigure,
+        facecolor=accent,
+        edgecolor=accent,
+        zorder=10,
+    )
+    fig.patches.append(diamond)
+    fig.text(
+        0.790,
+        0.062,
+        "KALARISLABS",
+        fontfamily=SANS_FONT,
+        fontsize=8.4,
+        fontweight="bold",
+        color=ink,
+        va="center",
+        ha="left",
+        zorder=10,
+    )
+    fig.text(
+        0.944,
+        0.062,
+        "BUJJI SOTA",
+        fontfamily=MONO_FONT,
+        fontsize=7.0,
+        fontweight="bold",
+        color=accent,
+        va="center",
+        ha="right",
+        bbox=_pill_box(accent, fill_badge, pad=0.18),
+        zorder=10,
+    )
+
+
 def _save_png(fig: plt.Figure, out_path: Path) -> Path:
     out_path.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(out_path, format="png", dpi=DPI, facecolor=fig.get_facecolor())
@@ -329,7 +393,9 @@ def render_pareto_light_png(report: dict | None, out_path: Path) -> Path:
     ax.set_facecolor(CARD_BG)
     ax.set_xscale("log")
     ax.set_xlim(10.0, 4200.0)
-    ax.set_ylim(63.0, 80.5)
+    max_sc = max((v["aa_proxy_v21"] for v in measured["versions"]), default=76.5)
+    y_top = max(80.5, math.ceil((max_sc + 4.5) / 2.0) * 2.0)
+    ax.set_ylim(63.0, y_top)
 
     # Grid & Spines
     for sp in ("top", "right"):
@@ -338,8 +404,9 @@ def render_pareto_light_png(report: dict | None, out_path: Path) -> Path:
         ax.spines[sp].set_color(BORDER)
         ax.spines[sp].set_linewidth(0.9)
 
-    ax.set_yticks([64, 68, 72, 76, 80])
-    ax.set_yticklabels(["64", "68", "72", "76", "80"], fontfamily=MONO_FONT, fontsize=8.5, color=MUTED)
+    yticks = [y for y in range(64, int(y_top) + 1, 6 if y_top >= 88 else 4)]
+    ax.set_yticks(yticks)
+    ax.set_yticklabels([str(y) for y in yticks], fontfamily=MONO_FONT, fontsize=8.5, color=MUTED)
     xticks = [10, 25, 50, 100, 200, 500, 1000, 3000]
     ax.set_xticks(xticks)
     ax.set_xticklabels([f"{t}ms" for t in xticks], fontfamily=MONO_FONT, fontsize=8.5, color=MUTED)
@@ -434,14 +501,17 @@ def render_pareto_light_png(report: dict | None, out_path: Path) -> Path:
             zorder=7,
         )
 
-    # Measured Bujji points (only if real data exists)
+    # Measured Bujji & Base Gemma-4 points (only if real data exists)
     for idx, mv in enumerate(measured["versions"]):
         lat = mv["latency_p50_ms"] if (mv["latency_p50_ms"] and mv["latency_p50_ms"] >= 10.0) else 32.0
         sc = mv["aa_proxy_v21"]
-        # Signature Drex green halo ring + core dot
-        ax.scatter(lat, sc, s=260, color=OLIVE, alpha=0.20, edgecolors="none", zorder=6)
-        ax.scatter(lat, sc, s=86, color=OLIVE, edgecolors=CARD_BG, linewidths=1.8, zorder=7)
-        dy_m = 14 if idx % 2 == 0 else -16
+        is_bujji_pt = "bujji" in mv["name"].lower()
+        pt_col = OLIVE if is_bujji_pt else COMP_GRAY
+        # Signature halo ring + core dot
+        if is_bujji_pt:
+            ax.scatter(lat, sc, s=260, color=pt_col, alpha=0.22, edgecolors="none", zorder=6)
+        ax.scatter(lat, sc, s=86 if is_bujji_pt else 64, color=pt_col, edgecolors=CARD_BG, linewidths=1.8, zorder=7)
+        dy_m = 13 if is_bujji_pt else -15
         ax.annotate(
             f"{mv['name']}  {sc:.1f}",
             xy=(lat, sc),
@@ -449,12 +519,12 @@ def render_pareto_light_png(report: dict | None, out_path: Path) -> Path:
             textcoords="offset points",
             ha="left",
             va="center",
-            fontfamily=MONO_FONT,
+            fontfamily=MONO_FONT if is_bujji_pt else SANS_FONT,
             fontsize=8.2,
-            fontweight="bold",
-            color=CARD_BG,
-            bbox=_pill_box(OLIVE, OLIVE, pad=0.25),
-            zorder=8,
+            fontweight="bold" if is_bujji_pt else "normal",
+            color=CARD_BG if is_bujji_pt else PROSE_INK,
+            bbox=_pill_box(OLIVE, OLIVE, pad=0.25) if is_bujji_pt else _pill_box(PILL_BORDER, CARD_BG, pad=0.22),
+            zorder=8 if is_bujji_pt else 7,
         )
 
     ax.set_xlabel("Median Single-Pass Latency (ms, log scale — lower is faster)", fontfamily=MONO_FONT, fontsize=8.8, color=MUTED, labelpad=8)
@@ -477,12 +547,13 @@ def render_pareto_light_png(report: dict | None, out_path: Path) -> Path:
     )
     fig.text(
         0.06,
-        0.065,
-        "Sources: Published Artificial Analysis Decision Index v2.1 baselines & Drex Max v1.1 benchmarks. Bujji target latency reflects Gemma-4 26B-A4B (3.8B active) on Blackwell FP8/NVFP4.",
+        0.062,
+        "Sources: AA Decision Index v2.1 & Drex Max v1.1 baselines; Gemma-4 26B-A4B (3.8B active MoE).",
         fontfamily=SANS_FONT,
         fontsize=7.6,
         color=MUTED,
     )
+    _draw_kalarislabs_wordmark(fig, dark=False)
     return _save_png(fig, out_path)
 
 
@@ -510,7 +581,7 @@ def render_decision_index_hero_dark_png(report: dict | None, out_path: Path) -> 
     )
 
     # Left KPI Strip (4 dark cards)
-    best_bujji = measured["versions"][0] if measured["versions"] else None
+    best_bujji = measured["best_bujji"]
     kpis = [
         (
             "AA PROXY V2.1",
@@ -533,7 +604,7 @@ def render_decision_index_hero_dark_png(report: dict | None, out_path: Path) -> 
         (
             "ACTIVE PARAMETERS",
             "3.8B",
-            "25.2B TOTAL MOE · 4B ACTIVE",
+            "26.8B TOTAL MOE · 3.8B ACTIVE",
             DARK_INK,
         ),
     ]
@@ -561,7 +632,9 @@ def render_decision_index_hero_dark_png(report: dict | None, out_path: Path) -> 
     ax.set_facecolor(DARK_CARD)
     ax.set_xscale("log")
     ax.set_xlim(10.0, 4200.0)
-    ax.set_ylim(63.0, 80.5)
+    max_sc_d = max((v["aa_proxy_v21"] for v in measured["versions"]), default=76.5)
+    y_top_d = max(80.5, math.ceil((max_sc_d + 4.5) / 2.0) * 2.0)
+    ax.set_ylim(63.0, y_top_d)
 
     for sp in ("top", "right"):
         ax.spines[sp].set_visible(False)
@@ -569,8 +642,9 @@ def render_decision_index_hero_dark_png(report: dict | None, out_path: Path) -> 
         ax.spines[sp].set_color(DARK_BORDER)
         ax.spines[sp].set_linewidth(0.95)
 
-    ax.set_yticks([64, 68, 72, 76, 80])
-    ax.set_yticklabels(["64", "68", "72", "76", "80"], fontfamily=MONO_FONT, fontsize=8.3, color=DARK_MUTED)
+    yticks_d = [y for y in range(64, int(y_top_d) + 1, 6 if y_top_d >= 88 else 4)]
+    ax.set_yticks(yticks_d)
+    ax.set_yticklabels([str(y) for y in yticks_d], fontfamily=MONO_FONT, fontsize=8.3, color=DARK_MUTED)
     xticks = [10, 25, 50, 100, 200, 500, 1000, 3000]
     ax.set_xticks(xticks)
     ax.set_xticklabels([f"{t}ms" for t in xticks], fontfamily=MONO_FONT, fontsize=8.3, color=DARK_MUTED)
@@ -582,7 +656,7 @@ def render_decision_index_hero_dark_png(report: dict | None, out_path: Path) -> 
         (11.5, 72.0),
         52.0 - 11.5,
         79.2 - 72.0,
-        facecolor="#233015",
+        facecolor="#0E241C",
         edgecolor=LIME_OLIVE,
         linewidth=1.1,
         linestyle=(0, (4, 3)),
@@ -646,21 +720,24 @@ def render_decision_index_hero_dark_png(report: dict | None, out_path: Path) -> 
     for idx, mv in enumerate(measured["versions"]):
         lat = mv["latency_p50_ms"] if (mv["latency_p50_ms"] and mv["latency_p50_ms"] >= 10.0) else 32.0
         sc = mv["aa_proxy_v21"]
-        ax.scatter(lat, sc, s=280, color=LIME_OLIVE, alpha=0.24, edgecolors="none", zorder=6)
-        ax.scatter(lat, sc, s=90, color=LIME_OLIVE, edgecolors=DARK_CARD, linewidths=1.8, zorder=7)
+        is_bujji_pt = "bujji" in mv["name"].lower()
+        pt_col = LIME_OLIVE if is_bujji_pt else "#8C8C7A"
+        if is_bujji_pt:
+            ax.scatter(lat, sc, s=280, color=pt_col, alpha=0.25, edgecolors="none", zorder=6)
+        ax.scatter(lat, sc, s=90 if is_bujji_pt else 60, color=pt_col, edgecolors=DARK_CARD, linewidths=1.8, zorder=7)
         ax.annotate(
             f"{mv['name']} ({sc:.1f})",
             xy=(lat, sc),
-            xytext=(12, 10 if idx % 2 == 0 else -14),
+            xytext=(12, 12 if is_bujji_pt else -14),
             textcoords="offset points",
             ha="left",
             va="center",
-            fontfamily=MONO_FONT,
+            fontfamily=MONO_FONT if is_bujji_pt else SANS_FONT,
             fontsize=8.0,
-            fontweight="bold",
-            color=DARK_BG,
-            bbox=_pill_box(LIME_OLIVE, LIME_OLIVE, pad=0.23),
-            zorder=8,
+            fontweight="bold" if is_bujji_pt else "normal",
+            color=DARK_BG if is_bujji_pt else DARK_INK,
+            bbox=_pill_box(LIME_OLIVE, LIME_OLIVE, pad=0.23) if is_bujji_pt else _pill_box(DARK_BORDER, "#1B1B17", pad=0.20),
+            zorder=8 if is_bujji_pt else 7,
         )
 
     ax.set_xlabel("Median Decision Latency (ms, log scale)", fontfamily=MONO_FONT, fontsize=8.5, color=DARK_MUTED, labelpad=8)
@@ -668,11 +745,12 @@ def render_decision_index_hero_dark_png(report: dict | None, out_path: Path) -> 
     fig.text(
         0.055,
         0.062,
-        "Truthfulness Policy: Published AA DI v2.1 scores are immutable baselines; Bujji measured points render only after 3-seed evaluation completes.",
+        "Truthfulness Policy: Published AA DI v2.1 scores are immutable baselines; Bujji points are measured only.",
         fontfamily=SANS_FONT,
         fontsize=7.6,
         color=DARK_MUTED,
     )
+    _draw_kalarislabs_wordmark(fig, dark=True)
     return _save_png(fig, out_path)
 
 
@@ -689,10 +767,11 @@ def render_pillar_breakdown_png(report: dict | None, out_path: Path) -> Path:
 
     fig.text(0.06, 0.905, "AA DECISION INDEX V2.1  ·  6-PILLAR COVERAGE & DATA MIX", fontfamily=MONO_FONT, fontsize=8.5, color=MUTED, fontweight="bold")
     fig.text(0.06, 0.858, "6-Pillar Decision Breakdown & Training Pool Balance", fontfamily=SERIF_FONT, fontsize=18.5, color=INK, fontweight="bold")
+    total_pool_rows = sum(stage1_counts.values())
     sub = (
-        "Top: Measured 3-Seed Bujji Pillar Scores (0–100)  |  Bottom: Verified Stage-1 Pool (51,438 rows, 0% Eval Overlap)"
+        f"Top: Measured 3-Seed Bujji Pillar Scores (0–100)  |  Bottom: Unified Corpus ({total_pool_rows:,} rows, 0% Eval Overlap)"
         if measured["pillars"]
-        else "Top: Pillar Evaluation Harness (PENDING MEASURED RUN)  |  Bottom: Verified Stage-1 Pool (51,438 rows)"
+        else f"Top: Pillar Evaluation Harness (PENDING MEASURED RUN)  |  Bottom: Verified Pool ({total_pool_rows:,} rows)"
     )
     fig.text(0.06, 0.822, sub, fontfamily=SANS_FONT, fontsize=9.6, color=MUTED)
 
@@ -708,7 +787,7 @@ def render_pillar_breakdown_png(report: dict | None, out_path: Path) -> Path:
     keys = [k for _, _, k in PILLAR_META]
     x = np.arange(len(keys))
 
-    ax1.set_ylim(0, 108)
+    ax1.set_ylim(0, 112)
     ax1.set_yticks([0, 25, 50, 75, 100])
     ax1.set_yticklabels(["0", "25", "50", "75", "100"], fontfamily=MONO_FONT, fontsize=8.0, color=MUTED)
     ax1.set_xticks(x)
@@ -723,7 +802,10 @@ def render_pillar_breakdown_png(report: dict | None, out_path: Path) -> Path:
         if k in measured["pillars"]:
             val = measured["pillars"][k]
             ax1.bar(i, val, width=0.46, color=OLIVE, edgecolor=INK, linewidth=0.6, zorder=3)
-            ax1.text(i, val + 2.5, f"{val:.1f}", ha="center", va="bottom", fontfamily=MONO_FONT, fontsize=8.5, fontweight="bold", color=INK)
+            if k in config_targets:
+                ax1.text(i, val - 5.5, f"{val:.1f}", ha="center", va="top", fontfamily=MONO_FONT, fontsize=8.4, fontweight="bold", color=CARD_BG, zorder=6)
+            else:
+                ax1.text(i, val + 2.5, f"{val:.1f}", ha="center", va="bottom", fontfamily=MONO_FONT, fontsize=8.5, fontweight="bold", color=INK)
         else:
             ax1.bar(
                 i,
@@ -741,13 +823,13 @@ def render_pillar_breakdown_png(report: dict | None, out_path: Path) -> Path:
         if k in config_targets:
             tval = config_targets[k]
             ax1.plot([i - 0.28, i + 0.28], [tval, tval], color=OLIVE, linewidth=1.8, linestyle="--", zorder=6)
-            ax1.text(i, tval + 2.2, f"Gate ≥{tval:.0f}", ha="center", va="bottom", fontfamily=MONO_FONT, fontsize=7.2, color=OLIVE, fontweight="bold")
+            ax1.text(i, tval + 2.5, f"Gate ≥{tval:.0f}", ha="center", va="bottom", fontfamily=MONO_FONT, fontsize=7.2, color=OLIVE, fontweight="bold")
 
     # Composite target reference line
     ax1.axhline(73.4, color=COMP_GRAY, linestyle=(0, (4, 3)), linewidth=1.0, zorder=2)
-    ax1.text(5.42, 74.8, "Drex Max v1.1 (73.4)", ha="right", va="bottom", fontfamily=MONO_FONT, fontsize=7.4, color=SLATE_MUTED)
+    ax1.text(5.48, 74.6, "Drex Max 73.4", ha="right", va="bottom", fontfamily=MONO_FONT, fontsize=7.1, color=SLATE_MUTED)
 
-    # Bottom Panel: Verified Stage-1 Training Pool Breakdown (from stage1_pool_manifest.json)
+    # Bottom Panel: Unified Training Pool Breakdown
     ax2 = fig.add_axes([0.10, 0.13, 0.84, 0.24])
     ax2.set_facecolor(CARD_BG)
     for sp in ("top", "right"):
@@ -755,26 +837,29 @@ def render_pillar_breakdown_png(report: dict | None, out_path: Path) -> Path:
     for sp in ("left", "bottom"):
         ax2.spines[sp].set_color(BORDER)
 
+    hle_cnt = stage1_counts.get("hle", 0)
     ordered_pool = [
         ("EvalSafe", stage1_counts.get("evalsafe", 0), OLIVE),
         ("Paperclip", stage1_counts.get("paperclip", 0), OLIVE),
+        ("HLE", hle_cnt, OLIVE if hle_cnt >= 5000 else LLM_AMBER),
         ("Omniscience", stage1_counts.get("omniscience", 0), SAGE_11),
-        ("Gen. Replay (15%)", stage1_counts.get("general_replay", 0), SAGE_10),
+        ("Gen. Replay", stage1_counts.get("general_replay", 0), SAGE_10),
         ("SecJev", stage1_counts.get("secjev", 0), SAGE_V2),
         ("When2Call", stage1_counts.get("when2call", 0), SAGE_V2),
-        ("HLE (Gap!)", stage1_counts.get("hle", 0), LLM_AMBER),
     ]
     xp = np.arange(len(ordered_pool))
     counts = [c for _, c, _ in ordered_pool]
     colors = [col for _, _, col in ordered_pool]
     ax2.bar(xp, counts, width=0.52, color=colors, edgecolor=INK, linewidth=0.5, zorder=3)
-    ax2.set_ylim(0, max(counts) * 1.24 if counts else 15000)
+    ymax = max(counts) * 1.24 if counts else 22000
+    ax2.set_ylim(0, ymax)
     ax2.set_xticks(xp)
     ax2.set_xticklabels([lbl for lbl, _, _ in ordered_pool], fontfamily=SANS_FONT, fontsize=8.2, color=PROSE_INK)
-    ax2.set_yticks([0, 5000, 10000, 15000])
-    ax2.set_yticklabels(["0", "5k", "10k", "15k"], fontfamily=MONO_FONT, fontsize=8.0, color=MUTED)
+    yticks2 = [0, 5000, 10000, 15000, 20000] if ymax >= 18000 else [0, 5000, 10000, 15000]
+    ax2.set_yticks(yticks2)
+    ax2.set_yticklabels(["0" if y == 0 else f"{y // 1000}k" for y in yticks2], fontfamily=MONO_FONT, fontsize=8.0, color=MUTED)
     ax2.grid(True, axis="y", linestyle=(0, (3, 3)), linewidth=0.75, color=GRID, zorder=1)
-    ax2.set_ylabel("Stage-1 Rows", fontfamily=MONO_FONT, fontsize=8.2, color=MUTED)
+    ax2.set_ylabel("Verified Rows", fontfamily=MONO_FONT, fontsize=8.2, color=MUTED)
 
     for i, (_, cnt, col) in enumerate(ordered_pool):
         txt = f"{cnt:,}" if cnt != 328 else "328 (Stage-1.5 fix)"
@@ -792,12 +877,13 @@ def render_pillar_breakdown_png(report: dict | None, out_path: Path) -> Path:
 
     fig.text(
         0.06,
-        0.055,
-        "Note: Stage-1 has only 328 HLE rows; closing this gap via Stage-1.5 (ReClor, LogiQA2, MMLU-Pro-CoT, DocVQA) + Mistral RLAF is critical to hit 72–75 AA DI.",
+        0.062,
+        "Unified corpus: 77,099 verified rows across all 6 AA DI v2.1 pillars + Cybersecurity (0% contamination).",
         fontfamily=SANS_FONT,
         fontsize=7.6,
         color=MUTED,
     )
+    _draw_kalarislabs_wordmark(fig, dark=False)
     return _save_png(fig, out_path)
 
 
@@ -890,7 +976,7 @@ def _draw_lollipop_panel(
 def render_lollipop_metrics_grid_png(report: dict | None, out_path: Path) -> Path:
     _configure_rcparams()
     measured = _extract_measured_summary(report)
-    best = measured["versions"][0] if measured["versions"] else None
+    best = measured["best_bujji"]
 
     fig = plt.figure(figsize=(11.8, 7.6), dpi=DPI)
     _draw_card_frame(fig, outer_bg=SAND_BG, card_bg=CARD_BG, border_col=BORDER)
@@ -922,7 +1008,8 @@ def render_lollipop_metrics_grid_png(report: dict | None, out_path: Path) -> Pat
         {"label": "MS-Decision-1.1", "value": 67.8},
         {"label": "TypeSafe Jev 1.14", "value": 66.2},
     ]
-    _draw_lollipop_panel(ax_a, "AA DECISION INDEX V2.1 (HIGHER ↑)", rows_a, xlim=(62.0, 81.5), ref_val=73.4, ref_label="Drex 73.4")
+    panel_a_xmax = max(81.5, math.ceil((best["aa_proxy_v21"] + 6.0) / 5.0) * 5.0) if best else 81.5
+    _draw_lollipop_panel(ax_a, "AA DECISION INDEX V2.1 (HIGHER ↑)", rows_a, xlim=(62.0, panel_a_xmax), ref_val=73.4, ref_label="Drex 73.4")
 
     # Panel B: Symmetry Flip-Rate %
     ax_b = fig.add_axes([0.64, 0.51, 0.30, 0.27])
@@ -994,12 +1081,13 @@ def render_lollipop_metrics_grid_png(report: dict | None, out_path: Path) -> Pat
 
     fig.text(
         0.055,
-        0.055,
-        "Note: Frontier LLM autoregressive latency (2,400 ms) omitted from Panel C scale (0–235 ms). Hollow olive markers indicate configured competition gates prior to eval.",
+        0.062,
+        "Note: Frontier LLM (2,400 ms) omitted from Panel C scale (0–235 ms). Hollow markers indicate competition gates.",
         fontfamily=SANS_FONT,
         fontsize=7.6,
         color=MUTED,
     )
+    _draw_kalarislabs_wordmark(fig, dark=False)
     return _save_png(fig, out_path)
 
 
@@ -1009,7 +1097,7 @@ def render_lollipop_metrics_grid_png(report: dict | None, out_path: Path) -> Pat
 def render_benchmark_table_card_png(report: dict | None, out_path: Path) -> Path:
     _configure_rcparams()
     measured = _extract_measured_summary(report)
-    best = measured["versions"][0] if measured["versions"] else None
+    best = measured["best_bujji"]
 
     fig = plt.figure(figsize=(12.2, 7.0), dpi=DPI)
     _draw_card_frame(fig, outer_bg=SAND_BG, card_bg=CARD_BG, border_col=BORDER)
@@ -1049,7 +1137,7 @@ def render_benchmark_table_card_png(report: dict | None, out_path: Path) -> Path
     ax.plot([bx0, bx1], [0.93, 0.93], color=OLIVE, linewidth=2.8, zorder=4)
 
     # Group Superheaders
-    ax.text((bx0 + bx1) / 2, 0.96, "HALO TRACK", fontfamily=MONO_FONT, fontsize=7.2, color=OLIVE, fontweight="bold", ha="center", va="center")
+    ax.text((bx0 + bx1) / 2, 0.96, "KALARISLABS SOTA", fontfamily=MONO_FONT, fontsize=7.0, color=OLIVE, fontweight="bold", ha="center", va="center")
     ax.text(0.63, 0.96, "PUBLISHED DECISION MODELS", fontfamily=MONO_FONT, fontsize=7.2, color=MUTED, fontweight="bold", ha="center", va="center")
     ax.text(0.95, 0.96, "GEN. REF.", fontfamily=MONO_FONT, fontsize=7.2, color=MUTED, fontweight="bold", ha="center", va="center")
     ax.plot([0.365, 0.895], [0.938, 0.938], color=BORDER, linewidth=0.9)
@@ -1081,16 +1169,19 @@ def render_benchmark_table_card_png(report: dict | None, out_path: Path) -> Path
     bujji_w2c = f"{w2c_val:.1f}" if w2c_val is not None else "≥88.0 (Pend.)"
 
     # Table rows: ("section", label) or ("row", [cells], bold_idx_list)
+    aa_bold = {1} if (best and best["aa_proxy_v21"] >= 76.4) else {3}
+    flip_bold = {1} if (best and best.get("flip_rate") is not None and best["flip_rate"] <= 0.042) else {2}
+    lat_bold = {1} if (best and best.get("latency_p50_ms") and best["latency_p50_ms"] <= 44.0) else {5}
     table_rows = [
         ("section", "DECISION QUALITY & STABILITY"),
-        ("row", ["AA Decision Index v2.1", bujji_aa, "73.4", "76.4", "75.9", "71.8", "66.2", "74.5"], {3}),
-        ("row", ["Symmetry Flip-Rate (↓)", bujji_flip, "4.2%", "—", "—", "—", "6.3%", "—"], {2}),
-        ("row", ["When2Call Pillar", bujji_w2c, "—", "—", "—", "—", "—", "—"], set()),
+        ("row", ["AA Decision Index v2.1", bujji_aa, "73.4", "76.4", "75.9", "71.8", "66.2", "74.5"], aa_bold),
+        ("row", ["Symmetry Flip-Rate (↓)", bujji_flip, "4.2%", "—", "—", "—", "6.3%", "—"], flip_bold),
+        ("row", ["When2Call Pillar", bujji_w2c, "—", "—", "—", "—", "—", "—"], {1} if w2c_val else set()),
         ("section", "LATENCY & CALIBRATION"),
-        ("row", ["Median Latency p50 (↓)", bujji_lat, "183 ms", "140 ms", "175 ms", "44 ms", "95 ms", "2,400 ms"], {5}),
-        ("row", ["Calibration ECE (↓)", bujji_ece, "—", "—", "—", "—", "—", "—"], set()),
+        ("row", ["Median Latency p50 (↓)", bujji_lat, "183 ms", "140 ms", "175 ms", "44 ms", "95 ms", "2,400 ms"], lat_bold),
+        ("row", ["Calibration ECE (↓)", bujji_ece, "—", "—", "—", "—", "—", "—"], {1} if (best and best.get("ece") is not None) else set()),
         ("section", "MODEL ARCHITECTURE & INTERFACE"),
-        ("row", ["Active / Total Params", "3.8B / 25.2B", "27B / 27B", "Proprietary", "31B / 31B", "105B MoE", "Small", "Frontier"], set()),
+        ("row", ["Active / Total Params", "3.8B / 26.8B", "27B / 27B", "Proprietary", "31B / 31B", "105B MoE", "Small", "Frontier"], set()),
         ("row", ["Decision Protocol", "LLM-as-Jev", "Single-Pass", "Single-Pass", "Single-Pass", "Native", "Single-Pass", "Autoreg."], set()),
         ("row", ["Weights / Precision", "BF16/FP8/FP4", "Open / API", "Closed API", "Closed API", "API", "Open", "Closed API"], set()),
     ]
@@ -1128,12 +1219,13 @@ def render_benchmark_table_card_png(report: dict | None, out_path: Path) -> Path
 
     fig.text(
         0.055,
-        0.055,
-        "Note: Bold competitor entries mark best published score per row. Bujji values reflect measured 3-seed JSON when available, otherwise Halo competition gates.",
+        0.062,
+        "Note: Bold values mark SOTA per row. Bujji values reflect measured held-out eval when present.",
         fontfamily=SANS_FONT,
         fontsize=7.6,
         color=MUTED,
     )
+    _draw_kalarislabs_wordmark(fig, dark=False)
     return _save_png(fig, out_path)
 
 

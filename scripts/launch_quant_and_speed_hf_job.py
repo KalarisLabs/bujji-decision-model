@@ -37,8 +37,8 @@ from bujji.train.hf_jobs_launcher import (
 )
 
 DEFAULT_BF16_REPO = "Kalarislabs/Bujji-26B-A4B-BF16"
-DEFAULT_FP8_REPO = "Kalarislabs/Bujji-26B-A4B-FP8"
-DEFAULT_NVFP4_REPO = "Kalarislabs/Bujji-26B-A4B-NVFP4"
+DEFAULT_FP8_REPO = "Kalarislabs/Bujji-FP8"
+DEFAULT_NVFP4_REPO = "Kalarislabs/Bujji-NVFP4"
 DEFAULT_EVAL_DS_REPO = "Kalarislabs/Bujji-LiveEval-2026"
 DEFAULT_RECEIPT_PATH = REPO_ROOT / "runs" / "quant_speed_hf_job_receipt.json"
 QUANT_MAX_BUDGET_USD = 16.50
