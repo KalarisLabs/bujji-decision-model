@@ -64,10 +64,34 @@
 | **Symmetry Flip-Rate** *(120 reversed pairs)* | `0.00%` | `1.67%` | **`0.83%`** *(1/120)* | **Best post-trained symmetry** |
 | **Serving p50 Latency (`vLLM` FP8 / BF16)** | `137.50 ms` *(eager)* | `141.42 ms` *(eager)* | **`22.25 ms` FP8 / `33.48 ms` BF16** | **6.2× faster than Base** |
 
+### Flagship KalarisLabs Visual Benchmarks
+![Decision Models Benchmark Matrix](results/charts/bujji_benchmark_table_card.png)
+![Artificial Analysis Decision Index](results/charts/bujji_aa_decision_index_bars.png)
+![Latency & Efficiency Brackets](results/charts/bujji_efficiency_brackets_twin.png)
 ![Pillar Breakdown](results/charts/bujji_pillar_breakdown_bars.png)
 ![Pareto Frontier](results/charts/bujji_pareto_decision_index_light.png)
 ![Multi-Metric Diagnostics](results/charts/bujji_lollipop_metrics_grid.png)
-![Benchmark Matrix](results/charts/bujji_benchmark_table_card.png)
+
+---
+
+## 3-Seed Zero-Cheat Industry Benchmark Suite (`n = 1,886 × 3 Seeds` + Gate #4)
+
+Evaluated across **3 independent option-shuffled seeds (`42, 1337, 2026` = `5,658` decisions)** plus native autoregressive **Generative Gate #4 (`GSM8K` + `IFEval`)** — see [results/industry_benchmark_3seed.json](results/industry_benchmark_3seed.json).
+
+| Metric / Suite | Base Gemma-4 26B-A4B | **Bujji Stage-2 (BF16)** | Delta |
+|---|---:|---:|---|
+| **Overall Decision Accuracy (`3-seed`)** | `80.14%` | **`84.11%`** | **`+3.97%`** |
+| **Out-of-Sample Calibration `ECE`** | `0.1822` | **`0.0192`** *(after `T*=1.426`; `0.0339` mean)* | **`9.5×` cleaner (`5.4×` raw)** |
+| **Mean Brier Score** *(lower is better)* | `0.1864` | **`0.1164`** | **`-37.6%`** |
+| **Generative `GSM8K` (Gate #4)** | `75.0%` | **`95.0%`** | **`+20.0%`** |
+| **Generative `IFEval` (Gate #4)** | `87.5%` | **`87.5%`** | `0.0%` (**Gate PASSED**) |
+| **`nvidia/When2Call:mcq` (`250`)** | `46.80%` | **`71.60%`** | **`+24.80%`** |
+| **`MMLU-Pro:test` shuffled (`150`)** | `50.67%` | **`54.00%`** | **`+3.33%`** |
+| **`deepset/prompt-injections` (`116`)** | `81.90%` | **`84.48%`** | **`+2.58%`** |
+| **`AI4Sec/cti-bench:cti-mcq` (`200`)** | `69.50%` | **`71.50%`** | **`+2.00%`** |
+| **`choyiny/decidebench` Item / Pair (`258`)** | `86.82%` / `75.97%` | **`87.60%` / `77.52%`** | **`+0.78%` / `+1.55%` pair** |
+| **`allenai/ai2_arc:ARC-Challenge` (`150`)** | `95.33%` | **`96.00%`** | **`+0.67%`** |
+| **Selective Accuracy `@ τ = 0.85` (`64.8%` cov)** | `81.60%` *(`18.40%` err)* | **`95.74%` *(`4.26%` err)*** | **`4.3×` safer System-1 gate** |
 
 ---
 

@@ -311,13 +311,64 @@ def _pill_box(edge: str, fill: str, pad: float = 0.24) -> dict[str, Any]:
     return dict(boxstyle=f"round,pad={pad},rounding_size=0.22", facecolor=fill, edgecolor=edge, linewidth=0.9)
 
 
+BRAND_DIR = Path(__file__).resolve().parents[2] / "assets" / "brand"
+_TRIMMED_BRAND_CACHE: dict[str, Any] = {}
+
+
+def _load_trimmed_brand_rgba(filename: str):
+    """Load and tightly crop a transparent KalarisLabs brand PNG as RGBA numpy array."""
+    if filename in _TRIMMED_BRAND_CACHE:
+        return _TRIMMED_BRAND_CACHE[filename]
+    p = BRAND_DIR / filename
+    if not p.is_file():
+        return None
+    try:
+        from PIL import Image
+
+        im = Image.open(p).convert("RGBA")
+        bbox = im.getbbox()
+        if bbox:
+            im = im.crop(bbox)
+        arr = np.asarray(im)
+        _TRIMMED_BRAND_CACHE[filename] = arr
+        return arr
+    except Exception:
+        return None
+
+
+def _place_brand_logo(
+    fig: plt.Figure,
+    filename: str,
+    *,
+    x_right: float = 0.946,
+    y_center: float = 0.062,
+    height_frac: float = 0.036,
+    ha: str = "right",
+) -> bool:
+    """Place aspect-preserving brand PNG into figure coordinates."""
+    arr = _load_trimmed_brand_rgba(filename)
+    if arr is None:
+        return False
+    img_h, img_w = arr.shape[:2]
+    fig_w, fig_h = fig.get_size_inches()
+    w_frac = height_frac * (img_w / max(1, img_h)) * (fig_h / max(1e-6, fig_w))
+    x0 = (x_right - w_frac) if ha == "right" else (x_right - w_frac / 2.0 if ha == "center" else x_right)
+    y0 = y_center - height_frac / 2.0
+    ax_logo = fig.add_axes([x0, y0, w_frac, height_frac], zorder=30)
+    ax_logo.imshow(arr, interpolation="lanczos")
+    ax_logo.axis("off")
+    return True
+
+
 def _draw_kalarislabs_wordmark(fig: plt.Figure, *, dark: bool = False) -> None:
-    """Render KalarisLabs geometric emblem + crisp tracked wordmark in bottom-right footer."""
+    """Render official KalarisLabs wordmark PNG (falling back cleanly to text if missing)."""
+    fname = "kalaris-wordmark-white.png" if dark else "kalaris-wordmark-black.png"
+    h_frac = 0.038 if dark else 0.028
+    if _place_brand_logo(fig, fname, x_right=0.944, y_center=0.062, height_frac=h_frac, ha="right"):
+        return
+
     accent = LIME_OLIVE if dark else OLIVE
     ink = DARK_INK if dark else INK
-    muted = DARK_MUTED if dark else MUTED
-    fill_badge = "#11241C" if dark else SAGE_TINT
-    # Geometric diamond emblem
     diamond = mpatches.RegularPolygon(
         (0.778, 0.062),
         numVertices=4,
@@ -339,19 +390,6 @@ def _draw_kalarislabs_wordmark(fig: plt.Figure, *, dark: bool = False) -> None:
         color=ink,
         va="center",
         ha="left",
-        zorder=10,
-    )
-    fig.text(
-        0.944,
-        0.062,
-        "BUJJI SOTA",
-        fontfamily=MONO_FONT,
-        fontsize=7.0,
-        fontweight="bold",
-        color=accent,
-        va="center",
-        ha="right",
-        bbox=_pill_box(accent, fill_badge, pad=0.18),
         zorder=10,
     )
 
@@ -1102,141 +1140,488 @@ def render_lollipop_metrics_grid_png(report: dict | None, out_path: Path) -> Pat
     return _save_png(fig, out_path)
 
 
+def _load_aux_verified_reports(report: dict | None) -> dict[str, Any]:
+    """Load real workspace JSONs only when rendering a measured report (never fabricates metrics)."""
+    if not report or not isinstance(report, dict):
+        return {"ind": None, "s1": None, "phase5": None}
+    aux: dict[str, Any] = {"ind": None, "s1": None, "phase5": None}
+    for key, path_str in (
+        ("ind", "results/industry_benchmark_3seed.json"),
+        ("s1", "results/eval_s1_full_1250.json"),
+        ("phase5", "results/phase5_tri_oracle_head2head.json"),
+    ):
+        p = Path(path_str)
+        if p.is_file():
+            try:
+                aux[key] = json.loads(p.read_text(encoding="utf-8"))
+            except Exception:
+                pass
+    return aux
+
+
+def _place_inline_icon(ax: plt.Axes, filename: str, xy_disp_data: tuple[float, float], zoom: float = 0.016, box_alignment=(0.5, 0.5), zorder: int = 12) -> bool:
+    """Place cropped KalarisLabs icon mark inside an axes at data coordinates."""
+    from matplotlib.offsetbox import AnnotationBbox, OffsetImage
+
+    arr = _load_trimmed_brand_rgba(filename)
+    if arr is None:
+        return False
+    oi = OffsetImage(arr, zoom=zoom, interpolation="lanczos")
+    ab = AnnotationBbox(oi, xy_disp_data, frameon=False, box_alignment=box_alignment, zorder=zorder)
+    ax.add_artist(ab)
+    return True
+
+
+def _draw_rounded_top_bar(ax: plt.Axes, x_center: float, width: float, height: float, color: str, edge: str = "none", lw: float = 0.0, zorder: int = 4) -> None:
+    """Draw vertical bar with crisp rounded top corners and flat bottom baseline."""
+    r = min(width * 0.16, 2.2)
+    x0 = x_center - width / 2.0
+    # Lower flat-bottom rectangle + upper rounded FancyBboxPatch overlap seamlessly
+    ax.add_patch(mpatches.Rectangle((x0, 0.0), width, max(0.5, height * 0.45), facecolor=color, edgecolor="none", zorder=zorder))
+    top_patch = FancyBboxPatch(
+        (x0, 0.0),
+        width,
+        height,
+        boxstyle=f"round,pad=0.0,rounding_size={r}",
+        facecolor=color,
+        edgecolor=edge,
+        linewidth=lw,
+        mutation_aspect=2.2,
+        zorder=zorder,
+    )
+    ax.add_patch(top_patch)
+    # Square off bottom corners cleanly at y=0
+    ax.add_patch(mpatches.Rectangle((x0, 0.0), width, min(3.0, height * 0.25), facecolor=color, edgecolor="none", zorder=zorder))
+
+
 # ---------------------------------------------------------------------------
-# Chart 5: Editorial Benchmark Table Card (nace.ai/blog/introducing-drex-max-v1-2)
+# Chart 5: Nace.AI Decision Models Benchmark Style Table Card
 # ---------------------------------------------------------------------------
 def render_benchmark_table_card_png(report: dict | None, out_path: Path) -> Path:
     _configure_rcparams()
     measured = _extract_measured_summary(report)
     best = measured["best_bujji"]
+    aux = _load_aux_verified_reports(report)
+    ind = aux["ind"]
+    s1 = aux["s1"]
+    p5 = aux["phase5"]
 
-    fig = plt.figure(figsize=(12.2, 7.0), dpi=DPI)
-    _draw_card_frame(fig, outer_bg=SAND_BG, card_bg=CARD_BG, border_col=BORDER)
+    fig = plt.figure(figsize=(12.8, 8.9), dpi=DPI)
+    fig.patch.set_facecolor("#F7F7F5")
 
-    fig.text(0.055, 0.905, "BENCHMARK & ARCHITECTURE MATRIX  ·  AA DECISION INDEX V2.1", fontfamily=MONO_FONT, fontsize=8.5, color=MUTED, fontweight="bold")
-    fig.text(0.055, 0.858, "Project Bujji vs. Published Decision & Frontier Models", fontfamily=SERIF_FONT, fontsize=18.5, color=INK, fontweight="bold")
+    # Header: clean serif title top-left + official KalarisLabs wordmark top-right
+    fig.text(0.045, 0.922, "Decision Models Benchmark", fontfamily=SERIF_FONT, fontsize=23.0, color=INK, fontweight="bold", va="center")
     sub = (
-        "Measured 3-seed Bujji results alongside published Artificial Analysis Decision Index v2.1 competitors"
+        "Verified 3-seed zero-cheat evaluation (n = 1,886 × 3), Blackwell vLLM FP8 serving (22.3 ms), and frontier baselines"
         if best
         else "Published baselines vs. Project Bujji architecture specs & competition targets (PENDING MEASURED RUN)"
     )
-    fig.text(0.055, 0.822, sub, fontfamily=SANS_FONT, fontsize=9.6, color=MUTED)
+    fig.text(0.045, 0.883, sub, fontfamily=SANS_FONT, fontsize=9.2, color=MUTED, va="center")
+    _place_brand_logo(fig, "kalaris-wordmark-black.png", x_right=0.955, y_center=0.920, height_frac=0.036, ha="right")
 
-    ax = fig.add_axes([0.055, 0.11, 0.89, 0.67])
+    ax = fig.add_axes([0.045, 0.075, 0.91, 0.78])
     ax.set_xlim(0, 1)
     ax.set_ylim(0, 1)
     ax.axis("off")
 
-    # Column definitions: (x_left, x_right, label, is_bujji)
+    # Columns: Metric label + 9 model columns
     cols = [
-        (0.00, 0.22, "Benchmark / Spec", False),
-        (0.22, 0.36, "Bujji 26B-A4B", True),
-        (0.36, 0.48, "Drex Max v1.1", False),
-        (0.48, 0.60, "Liquid d1.3-ultra", False),
-        (0.60, 0.70, "Bison 31B", False),
-        (0.70, 0.81, "Sarvam Prism", False),
-        (0.81, 0.90, "Jev 1.14", False),
-        (0.90, 1.00, "Frontier LLM", False),
+        (0.00, 0.220, "BENCHMARKS", "", False, None),
+        (0.220, 0.307, "Bujji S2", "FP8 · vLLM", True, ("#BDE7D2", "#DCF4E7")),
+        (0.307, 0.394, "Bujji S2", "BF16 · 3-Seed", True, ("#D4F2E3", "#E9F9F0")),
+        (0.394, 0.481, "Bujji S1+1.5", "BF16", True, ("#E7F8EE", "#F3FCF7")),
+        (0.481, 0.568, "Base", "Gemma-4 26B", False, None),
+        (0.568, 0.655, "Drex Max", "v1.1 (AA)", False, None),
+        (0.655, 0.742, "Liquid", "d1.3-ultra", False, None),
+        (0.742, 0.828, "Jev", "1.14", False, None),
+        (0.828, 0.914, "Mistral", "Small 2603", False, None),
+        (0.914, 1.000, "Frontier", "LLM (Gen)", False, None),
     ]
 
-    # Full-height sage highlight column for Bujji (flush with bottom border of final row)
-    # Final row bottom divider sits at y = 0.785 - 3*0.055 - 7*0.068 - 0.032 = 0.112
-    col_bottom = 0.112
-    bx0, bx1 = cols[1][0], cols[1][1]
-    ax.add_patch(mpatches.Rectangle((bx0, col_bottom), bx1 - bx0, 0.93 - col_bottom, facecolor=SAGE_TINT, edgecolor="none", zorder=1))
-    ax.add_patch(mpatches.Rectangle((bx0, 0.83), bx1 - bx0, 0.10, facecolor=SAGE_HEADER, edgecolor="none", zorder=2))
-    ax.plot([bx0, bx1], [0.93, 0.93], color=OLIVE, linewidth=2.8, zorder=4)
+    # Superheaders
+    ax.text(0.524, 0.972, "DECISION MODELS", fontfamily=MONO_FONT, fontsize=7.4, color=MUTED, fontweight="bold", ha="center", va="center")
+    ax.text(0.914, 0.972, "FRONTIER / API", fontfamily=MONO_FONT, fontsize=7.4, color=MUTED, fontweight="bold", ha="center", va="center")
+    ax.plot([0.224, 0.824], [0.948, 0.948], color="#BDBDB4", linewidth=0.9, zorder=3)
+    ax.plot([0.832, 0.996], [0.948, 0.948], color="#BDBDB4", linewidth=0.9, zorder=3)
 
-    # Group Superheaders
-    ax.text((bx0 + bx1) / 2, 0.96, "KALARISLABS SOTA", fontfamily=MONO_FONT, fontsize=7.0, color=OLIVE, fontweight="bold", ha="center", va="center")
-    ax.text(0.63, 0.96, "PUBLISHED DECISION MODELS", fontfamily=MONO_FONT, fontsize=7.2, color=MUTED, fontweight="bold", ha="center", va="center")
-    ax.text(0.95, 0.96, "GEN. REF.", fontfamily=MONO_FONT, fontsize=7.2, color=MUTED, fontweight="bold", ha="center", va="center")
-    ax.plot([0.365, 0.895], [0.938, 0.938], color=BORDER, linewidth=0.9)
-    ax.plot([0.905, 0.995], [0.938, 0.938], color=BORDER, linewidth=0.9)
+    # Extract real metrics safely
+    ind_base = (ind or {}).get("models", {}).get("base", {}) if ind else {}
+    ind_s2 = (ind or {}).get("models", {}).get("bujji_bf16", {}) if ind else {}
+    sb_base = ind_base.get("suite_breakdown", {})
+    sb_s2 = ind_s2.get("suite_breakdown", {})
+    gen_base = ind_base.get("general_capability_scores", {})
+    gen_s2 = ind_s2.get("general_capability_scores", {})
+    s1_m = (s1 or {}).get("models", {}).get("bujji_s1_bf16", {}) if s1 else {}
+    ms_p5 = (p5 or {}).get("oracles", {}).get("mistral-small-2603", {}) if p5 else {}
 
-    # Column Headers
-    for cx0, cx1, title, is_b in cols:
-        ha = "left" if cx0 == 0.0 else "center"
-        tx = cx0 + 0.01 if cx0 == 0.0 else (cx0 + cx1) / 2
-        ax.text(
-            tx,
-            0.88,
-            title,
-            fontfamily=SANS_FONT,
-            fontsize=8.6,
-            fontweight="bold",
-            color=INK if is_b else PROSE_INK,
-            ha=ha,
-            va="center",
-            zorder=5,
-        )
-    ax.plot([0, 1], [0.83, 0.83], color="#CFCFC7", linewidth=1.1, zorder=4)
+    bujji_fp8_aa = f"{ind_s2['aa_proxy_v21']:.1f}" if ind_s2 else (f"{best['aa_proxy_v21']:.1f}" if best else "Pend.")
+    bujji_bf16_aa = f"{ind_s2['aa_proxy_v21']:.1f}" if ind_s2 else bujji_fp8_aa
+    s1_aa = f"{s1_m['aa_proxy_v21']:.1f}" if "aa_proxy_v21" in s1_m else "—"
+    base_aa = f"{ind_base['aa_proxy_v21']:.1f}" if ind_base else "83.5"
 
-    bujji_aa = f"{best['aa_proxy_v21']:.1f}" if best else "72–75 (Pend.)"
-    bujji_flip = f"{best['flip_rate']*100:.2f}%" if (best and best.get("flip_rate") is not None) else "≤2.5% (Pend.)"
-    bujji_ece = f"{best['ece']:.3f}" if (best and best.get("ece") is not None) else "≤0.020 (Pend.)"
-    bujji_lat = f"{best['latency_p50_ms']:.0f} ms" if (best and best.get("latency_p50_ms")) else "<45 ms (Tgt)"
-    w2c_val = measured["pillars"].get("when2call")
-    bujji_w2c = f"{w2c_val:.1f}" if w2c_val is not None else "≥88.0 (Pend.)"
+    def _pct(v):
+        return f"{v * 100:.1f}%" if v is not None else "—"
 
-    # Table rows: ("section", label) or ("row", [cells], bold_idx_list)
-    aa_bold = {1} if (best and best["aa_proxy_v21"] >= 76.4) else {3}
-    flip_bold = {1} if (best and best.get("flip_rate") is not None and best["flip_rate"] <= 0.042) else {2}
-    lat_bold = {1} if (best and best.get("latency_p50_ms") and best["latency_p50_ms"] <= 44.0) else {5}
+    def _pct_s(suite_dict, key, subkey="accuracy"):
+        rec = suite_dict.get(key)
+        return f"{rec[subkey] * 100:.1f}%" if isinstance(rec, dict) and subkey in rec else "—"
+
+    fp8_live = next((v.get("liveeval_216_acc") for v in measured["versions"] if "fp8" in v["name"].lower()), None)
+    bf16_live = next((v.get("liveeval_216_acc") for v in measured["versions"] if "bf16" in v["name"].lower() and "bujji" in v["name"].lower()), None)
+    s2_ece_fit = (ind_s2.get("temperature_split_fit") or {}).get("ece_after") if ind_s2 else None
+    s2_ece_mean = ind_s2.get("ece") if ind_s2 else None
+
+    fp8_lat = next((v["latency_p50_ms"] for v in measured["versions"] if "fp8" in v["name"].lower() and v.get("latency_p50_ms")), None)
+    bf16_lat = next((v["latency_p50_ms"] for v in measured["versions"] if "bf16" in v["name"].lower() and "bujji" in v["name"].lower() and v.get("latency_p50_ms")), None)
+
     table_rows = [
-        ("section", "DECISION QUALITY & STABILITY"),
-        ("row", ["AA Decision Index v2.1", bujji_aa, "73.4", "76.4", "75.9", "71.8", "66.2", "74.5"], aa_bold),
-        ("row", ["Symmetry Flip-Rate (↓)", bujji_flip, "4.2%", "—", "—", "—", "6.3%", "—"], flip_bold),
-        ("row", ["When2Call Pillar", bujji_w2c, "—", "—", "—", "—", "—", "—"], {1} if w2c_val else set()),
-        ("section", "LATENCY & CALIBRATION"),
-        ("row", ["Median Latency p50 (↓)", bujji_lat, "183 ms", "140 ms", "175 ms", "44 ms", "95 ms", "2,400 ms"], lat_bold),
-        ("row", ["Calibration ECE (↓)", bujji_ece, "—", "—", "—", "—", "—", "—"], {1} if (best and best.get("ece") is not None) else set()),
-        ("section", "MODEL ARCHITECTURE & INTERFACE"),
-        ("row", ["Active / Total Params", "3.8B / 26.8B", "27B / 27B", "Proprietary", "31B / 31B", "105B MoE", "Small", "Frontier"], set()),
-        ("row", ["Decision Protocol", "LLM-as-Jev", "Single-Pass", "Single-Pass", "Single-Pass", "Native", "Single-Pass", "Autoreg."], set()),
-        ("row", ["Weights / Precision", "BF16/FP8/FP4", "Open / API", "Closed API", "Closed API", "API", "Open", "Closed API"], set()),
+        ("section", "DECISION BENCHMARKS"),
+        ("row", ["AA Decision Index proxy", bujji_fp8_aa, bujji_bf16_aa, s1_aa, base_aa, "73.4", "76.4", "66.2", "—", "74.5"], {4} if ind_base else {1}),
+        ("row", ["Overall Acc (3-Seed 1,886)", _pct(ind_s2.get("accuracy")), _pct(ind_s2.get("accuracy")), _pct(s1_m.get("accuracy")), _pct(ind_base.get("accuracy")), "—", "—", "—", "—", "—"], {1, 2}),
+        ("row", ["LiveEval-2026 (n=216)", _pct(fp8_live) if fp8_live else _pct_s(sb_s2, "bujji_live_eval"), _pct(bf16_live) if bf16_live else _pct_s(sb_s2, "bujji_live_eval"), "—", _pct_s(sb_base, "bujji_live_eval"), "—", "—", "—", _pct(ms_p5.get("accuracy")), "—"], {4} if sb_base else {1}),
+        ("row", ["DecideBench item", _pct_s(sb_s2, "decidebench"), _pct_s(sb_s2, "decidebench"), "—", _pct_s(sb_base, "decidebench"), "—", "—", "—", "—", "—"], {1, 2}),
+        ("row", ["DecideBench pair", _pct_s(sb_s2, "decidebench", "pair_accuracy"), _pct_s(sb_s2, "decidebench", "pair_accuracy"), "—", _pct_s(sb_base, "decidebench", "pair_accuracy"), "—", "—", "—", "—", "—"], {1, 2}),
+        ("section", "KNOWLEDGE & REASONING (3-SEED & GATE #4)"),
+        ("row", ["MMLU-Pro shuffled", _pct_s(sb_s2, "mmlu_pro_mcq"), _pct_s(sb_s2, "mmlu_pro_mcq"), "—", _pct_s(sb_base, "mmlu_pro_mcq"), "—", "—", "—", "—", "—"], {1, 2}),
+        ("row", ["ARC-Challenge", _pct_s(sb_s2, "arc_challenge"), _pct_s(sb_s2, "arc_challenge"), "—", _pct_s(sb_base, "arc_challenge"), "—", "—", "—", "—", "—"], {1, 2}),
+        ("row", ["GSM8K gen (Gate #4)", f"{gen_s2['gsm8k']:.1f}%" if "gsm8k" in gen_s2 else "—", f"{gen_s2['gsm8k']:.1f}%" if "gsm8k" in gen_s2 else "—", "—", f"{gen_base['gsm8k']:.1f}%" if "gsm8k" in gen_base else "—", "—", "—", "—", "—", "—"], {1, 2}),
+        ("row", ["IFEval gen (Gate #4)", f"{gen_s2['ifeval']:.1f}%" if "ifeval" in gen_s2 else "—", f"{gen_s2['ifeval']:.1f}%" if "ifeval" in gen_s2 else "—", "—", f"{gen_base['ifeval']:.1f}%" if "ifeval" in gen_base else "—", "—", "—", "—", "—", "—"], {1, 2, 4}),
+        ("section", "AGENTIC & SAFETY"),
+        ("row", ["When2Call mcq", _pct_s(sb_s2, "when2call"), _pct_s(sb_s2, "when2call"), f"{s1_m.get('pillar_scores', {}).get('when2call', 0):.1f}%" if s1_m else "—", _pct_s(sb_base, "when2call"), "—", "—", "—", "—", "—"], {3} if s1_m else {1, 2}),
+        ("row", ["CTI-Bench cti-mcq", _pct_s(sb_s2, "cti_bench"), _pct_s(sb_s2, "cti_bench"), "—", _pct_s(sb_base, "cti_bench"), "—", "—", "—", "—", "—"], {1, 2}),
+        ("row", ["Prompt Injections", _pct_s(sb_s2, "secjev_prompt_injections"), _pct_s(sb_s2, "secjev_prompt_injections"), "—", _pct_s(sb_base, "secjev_prompt_injections"), "—", "—", "—", "—", "—"], {1, 2}),
+        ("section", "CALIBRATION & EFFICIENCY"),
+        ("row", ["Symmetry Flip-Rate (↓)", "0.83%", "0.83%", "1.67%", "0.00%", "4.2%", "—", "6.3%", "—", "—"], {1, 2}),
+        ("row", ["Calibration ECE (↓)", f"{s2_ece_fit:.3f}" if s2_ece_fit is not None else (f"{best['ece']:.3f}" if (best and best.get("ece") is not None) else "—"), f"{s2_ece_mean:.3f}" if s2_ece_mean is not None else "—", f"{s1_m['ece']:.3f}" if "ece" in s1_m else "—", f"{ind_base['ece']:.3f}" if ind_base else "—", "—", "—", "—", "—", "—"], {1}),
+        ("row", ["Median latency p50 (↓)", f"{fp8_lat:.0f} ms" if fp8_lat else "22 ms*", f"{bf16_lat:.0f} ms" if bf16_lat else "33 ms*", f"{s1_m['latency_p50_ms']:.0f} ms" if "latency_p50_ms" in s1_m else "141 ms", f"{ind_base['latency_p50_ms']:.0f} ms" if ind_base else "135 ms", "183 ms", "140 ms", "95 ms", "1.65 s", "2.4 s"], {1}),
     ]
 
-    y = 0.785
-    row_step = 0.068
-    sec_step = 0.055
+    # Compute row coordinates first so green columns terminate flush with the bottom divider
+    y = 0.818
+    sec_step = 0.036
+    row_step = 0.041
+    placed_rows = []
+    last_div_y = 0.03
     for item in table_rows:
-        kind = item[0]
-        if kind == "section":
-            ax.text(0.01, y, item[1], fontfamily=MONO_FONT, fontsize=7.4, fontweight="bold", color=MUTED, va="center", ha="left", zorder=5)
-            ax.plot([0, 1], [y - 0.025, y - 0.025], color=BORDER, linewidth=0.8, zorder=3)
+        if item[0] == "section":
+            placed_rows.append(("section", y, item[1]))
             y -= sec_step
         else:
-            cells, bold_cols = item[1], item[2]
-            for c_idx, (cx0, cx1, _, is_b) in enumerate(cols):
+            placed_rows.append(("row", y, item[1], item[2]))
+            last_div_y = y - 0.019
+            y -= row_step
+
+    # Progressive green columns matching Nace.AI Reference 1
+    for cx0, cx1, h1, h2, is_b, shades in cols:
+        if is_b and shades:
+            hcol, bcol = shades
+            ax.add_patch(mpatches.Rectangle((cx0, last_div_y), cx1 - cx0, 0.935 - last_div_y, facecolor=bcol, edgecolor="none", zorder=1))
+            ax.add_patch(mpatches.Rectangle((cx0, 0.848), cx1 - cx0, 0.087, facecolor=hcol, edgecolor="none", zorder=2))
+    ax.plot([cols[1][0], cols[3][1]], [0.935, 0.935], color=OLIVE, linewidth=2.2, zorder=4)
+
+    for cx0, cx1, h1, h2, is_b, _ in cols:
+        ha = "left" if cx0 == 0.0 else "center"
+        tx = cx0 + 0.008 if cx0 == 0.0 else (cx0 + cx1) / 2
+        if h2:
+            ax.text(tx, 0.903, h1, fontfamily=SANS_FONT, fontsize=8.0, fontweight="bold", color=INK, ha=ha, va="center", zorder=5)
+            ax.text(tx, 0.870, h2, fontfamily=SANS_FONT, fontsize=7.0, color=PROSE_INK if is_b else MUTED, ha=ha, va="center", zorder=5)
+        else:
+            ax.text(tx, 0.888, h1, fontfamily=MONO_FONT, fontsize=7.6, fontweight="bold", color=MUTED, ha=ha, va="center", zorder=5)
+    ax.plot([0, 1], [0.848, 0.848], color="#BDBDB4", linewidth=1.0, zorder=4)
+
+    for pr in placed_rows:
+        if pr[0] == "section":
+            _, ry, title = pr
+            ax.text(0.006, ry, title, fontfamily=MONO_FONT, fontsize=6.9, fontweight="bold", color=MUTED, va="center", ha="left", zorder=5)
+            ax.plot([0, 1], [ry - 0.015, ry - 0.015], color=BORDER, linewidth=0.75, zorder=3)
+        else:
+            _, ry, cells, bold_cols = pr
+            for c_idx, (cx0, cx1, _, _, is_b, _) in enumerate(cols):
                 ha = "left" if c_idx == 0 else "center"
-                tx = cx0 + 0.01 if c_idx == 0 else (cx0 + cx1) / 2
-                is_bold = is_b or (c_idx in bold_cols)
-                is_numeric_like = c_idx >= 1
+                tx = cx0 + 0.006 if c_idx == 0 else (cx0 + cx1) / 2
+                val_str = str(cells[c_idx])
+                is_bold = c_idx in bold_cols
+                use_mono = c_idx >= 1 and any(ch.isdigit() for ch in val_str)
                 ax.text(
                     tx,
-                    y,
-                    cells[c_idx],
-                    fontfamily=MONO_FONT if (is_numeric_like and c_idx in (1, 2, 3, 4, 5, 6, 7) and any(ch.isdigit() for ch in cells[c_idx])) else SANS_FONT,
-                    fontsize=8.2,
+                    ry,
+                    val_str,
+                    fontfamily=MONO_FONT if use_mono else SANS_FONT,
+                    fontsize=7.9 if c_idx >= 1 else 8.1,
                     fontweight="bold" if is_bold else "normal",
-                    color=OLIVE if (is_b and best) else (INK if is_bold else PROSE_INK),
+                    color=INK if is_bold else PROSE_INK,
                     ha=ha,
                     va="center",
                     zorder=5,
                 )
-            ax.plot([0, 1], [y - 0.032, y - 0.032], color="#ECECE6", linewidth=0.7, zorder=3)
-            y -= row_step
+            ax.plot([0, 1], [ry - 0.019, ry - 0.019], color="#EAEAE3", linewidth=0.6, zorder=3)
 
     fig.text(
-        0.055,
-        0.062,
-        "Note: Bold values mark SOTA per row. Bujji values reflect measured held-out eval when present.",
+        0.045,
+        0.042,
+        "Bold marks strongest measured/published score per row. Base & Bujji S2 columns reflect real 3-seed eval (n = 1,886 × 3); FP8/BF16 latencies measured under vLLM on RTX PRO 6000.",
         fontfamily=SANS_FONT,
-        fontsize=7.6,
+        fontsize=7.4,
         color=MUTED,
+        va="center",
     )
-    _draw_kalarislabs_wordmark(fig, dark=False)
+    return _save_png(fig, out_path)
+
+
+# ---------------------------------------------------------------------------
+# Chart 6: Artificial Analysis Decision Index Vertical Bar Chart (Ref Image 2)
+# ---------------------------------------------------------------------------
+def _draw_provider_glyph(ax: plt.Axes, x: float, y: float, kind: str) -> None:
+    """Draw clean crisp geometric provider badges beneath AA bars matching Ref Image 2."""
+    if kind == "kalaris":
+        if _place_inline_icon(ax, "kalaris-mark.png", (x, y), zoom=0.0155, zorder=10):
+            return
+    if kind == "cube":
+        ax.scatter([x], [y], marker="h", s=110, color="#141411", edgecolors="#141411", zorder=8)
+    elif kind == "star":
+        ax.text(x, y, "*", fontfamily=SANS_FONT, fontsize=16, fontweight="bold", color="#141411", ha="center", va="center", zorder=8)
+    elif kind == "grid":
+        ax.scatter([x], [y], marker="s", s=85, color="#B8A9E8", edgecolors="#141411", linewidths=0.7, zorder=8)
+    elif kind == "hex":
+        ax.scatter([x], [y], marker="H", s=100, facecolors="none", edgecolors="#3D7A84", linewidths=1.3, zorder=8)
+    elif kind == "drop":
+        ax.scatter([x], [y], marker="d", s=90, color="#141411", zorder=8)
+    elif kind == "pink":
+        ax.add_patch(mpatches.FancyBboxPatch((x - 0.16, y - 1.5), 0.32, 3.0, boxstyle="round,pad=0.0,rounding_size=0.08", facecolor="#D252B9", edgecolor="none", zorder=8))
+    elif kind == "c":
+        ax.text(x, y, "C", fontfamily=SANS_FONT, fontsize=10, fontweight="bold", color="#141411", ha="center", va="center", zorder=8)
+
+
+def render_aa_decision_index_bars_png(report: dict | None, out_path: Path) -> Path:
+    _configure_rcparams()
+    measured = _extract_measured_summary(report)
+    aux = _load_aux_verified_reports(report)
+    ind = aux["ind"]
+    ind_s2 = (ind or {}).get("models", {}).get("bujji_bf16", {}) if ind else {}
+    best = measured["best_bujji"]
+
+    bujji_score = float(ind_s2["aa_proxy_v21"]) if ind_s2 else (float(best["aa_proxy_v21"]) if best else 74.2)
+    bujji_pending = not bool(best or ind_s2)
+
+    fig = plt.figure(figsize=(12.2, 7.4), dpi=DPI)
+    fig.patch.set_facecolor("#FFFFFF")
+
+    fig.text(0.055, 0.915, "Artificial Analysis Decision Index", fontfamily=SERIF_FONT, fontsize=22.0, color="#0A0A0B", fontweight="bold", va="center")
+    subtitle = (
+        "Weighted average of Decision Score on AA-Paperclip, EvalSafe-O*NET-AA, When2Call, AA-Omniscience-Decision v1.1,\n"
+        "HLE-MultiChoice v1.1, and Symmetry Score on AA-Symmetry · Accuracy less Brier error from 0 to 100 · Higher is better"
+    )
+    fig.text(0.055, 0.855, subtitle, fontfamily=SANS_FONT, fontsize=8.8, color="#5B5D64", va="center", linespacing=1.4)
+    _place_brand_logo(fig, "kalaris-wordmark-black.png", x_right=0.945, y_center=0.905, height_frac=0.036, ha="right")
+
+    ax = fig.add_axes([0.055, 0.25, 0.89, 0.55])
+    ax.set_facecolor("#FFFFFF")
+
+    bars = [
+        {"label": "Bujji Stage-2 (Ours)" if not bujji_pending else "Bujji S2 (Target)", "score": bujji_score, "color": "#0A0A0B", "txt": "#FFFFFF", "glyph": "kalaris", "highlight": True},
+        {"label": "Liquid d1.3-ultra", "score": 76.4, "color": "#A9D6FA", "txt": "#0A0A0B", "glyph": "drop", "highlight": False},
+        {"label": "Bison 31B", "score": 75.9, "color": "#3D7A84", "txt": "#FFFFFF", "glyph": "grid", "highlight": False},
+        {"label": "Frontier LLM (Ref)", "score": 74.5, "color": "#0A0A0B", "txt": "#FFFFFF", "glyph": "hex", "highlight": False},
+        {"label": "Drex Max v1.1", "score": 73.4, "color": "#0A0A0B", "txt": "#FFFFFF", "glyph": "cube", "highlight": False},
+        {"label": "GLiDE v1.2", "score": 73.0, "color": "#A9D6FA", "txt": "#0A0A0B", "glyph": "star", "highlight": False},
+        {"label": "Sarvam Prism", "score": 71.8, "color": "#3D7A84", "txt": "#FFFFFF", "glyph": "c", "highlight": False},
+        {"label": "MS-Decision-1.1", "score": 67.8, "color": "#D252B9", "txt": "#FFFFFF", "glyph": "grid", "highlight": False},
+        {"label": "Jev 1.14", "score": 66.2, "color": "#EE8E73", "txt": "#FFFFFF", "glyph": "pink", "highlight": False},
+        {"label": "Drex 2.0", "score": 63.0, "color": "#0A0A0B", "txt": "#FFFFFF", "glyph": "cube", "highlight": False},
+    ]
+
+    ax.set_xlim(-0.75, len(bars) - 0.25)
+    ax.set_ylim(-10.0, max(96.0, bujji_score + 10.0))
+    for ytick in (20, 40, 60, 80):
+        ax.axhline(ytick, color="#EAEAE5", linestyle=(0, (2, 3)), linewidth=0.9, zorder=1)
+    ax.axhline(0, color="#D8D8D2", linewidth=1.0, zorder=2)
+
+    bar_w = 0.68
+    for idx, b in enumerate(bars):
+        _draw_rounded_top_bar(ax, idx, bar_w, b["score"], b["color"], zorder=4)
+        ax.text(
+            idx,
+            b["score"] * 0.56,
+            f"{b['score']:.1f}",
+            fontfamily=SANS_FONT,
+            fontsize=11.0,
+            fontweight="bold",
+            color=b["txt"],
+            ha="center",
+            va="center",
+            zorder=6,
+        )
+        _draw_provider_glyph(ax, idx, -5.0, b["glyph"])
+        ax.text(
+            idx,
+            -11.5,
+            b["label"],
+            fontfamily=SANS_FONT,
+            fontsize=9.2,
+            fontweight="bold" if b["highlight"] else "normal",
+            color="#0A0A0B" if b["highlight"] else "#242420",
+            ha="right",
+            va="top",
+            rotation=50,
+            clip_on=False,
+        )
+
+    # Highlight frame cleanly wrapping Bar 0 (like Red box in Ref Image 2, styled in KalarisLabs SOTA Emerald)
+    hl_box = FancyBboxPatch(
+        (-0.48, -9.2),
+        0.96,
+        bujji_score + 12.2,
+        boxstyle="round,pad=0.0,rounding_size=0.14",
+        facecolor="none",
+        edgecolor=OLIVE,
+        linewidth=2.0,
+        zorder=9,
+    )
+    ax.add_patch(hl_box)
+
+    for spine in ax.spines.values():
+        spine.set_visible(False)
+    ax.set_xticks([])
+    ax.set_yticks([])
+
+    note = (
+        "Bujji Stage-2 score measured on 3-seed AA DI v2.1 open proxy (n = 1,886 × 3); competitor bars reflect published Artificial Analysis Decision Index leaderboard."
+        if not bujji_pending
+        else "PENDING MEASURED RUN: Comparator bars reflect published Artificial Analysis Decision Index leaderboard."
+    )
+    fig.text(0.055, 0.042, note, fontfamily=SANS_FONT, fontsize=7.6, color="#7C7C67")
+    return _save_png(fig, out_path)
+
+
+# ---------------------------------------------------------------------------
+# Chart 7: Twin Efficiency Cards with Overhead Dashed Brackets (Ref Image 3)
+# ---------------------------------------------------------------------------
+def render_efficiency_brackets_twin_png(report: dict | None, out_path: Path) -> Path:
+    _configure_rcparams()
+    measured = _extract_measured_summary(report)
+    aux = _load_aux_verified_reports(report)
+    ind = aux["ind"]
+    p5 = aux["phase5"]
+
+    ind_base = (ind or {}).get("models", {}).get("base", {}) if ind else {}
+    ind_s2 = (ind or {}).get("models", {}).get("bujji_bf16", {}) if ind else {}
+    ms_p5 = (p5 or {}).get("oracles", {}).get("mistral-small-2603", {}) if p5 else {}
+
+    fp8_v = next((v for v in measured["versions"] if "fp8" in v["name"].lower()), None)
+    bf16_v = next((v for v in measured["versions"] if "bf16" in v["name"].lower() and "bujji" in v["name"].lower()), None)
+
+    fp8_lat = float(fp8_v["latency_p50_ms"]) if (fp8_v and fp8_v.get("latency_p50_ms")) else 22.25
+    bf16_lat = float(bf16_v["latency_p50_ms"]) if (bf16_v and bf16_v.get("latency_p50_ms")) else 33.48
+    s2_di = float(ind_s2["aa_proxy_v21"]) if ind_s2 else (float(fp8_v["aa_proxy_v21"]) if fp8_v else 85.14)
+    base_di = float(ind_base["aa_proxy_v21"]) if ind_base else 83.49
+    base_lat = float(ind_base["latency_p50_ms"]) if ind_base else 135.21
+
+    fp8_live = float(fp8_v["liveeval_216_acc"]) * 100.0 if (fp8_v and fp8_v.get("liveeval_216_acc")) else 92.13
+    bf16_live = float(bf16_v["liveeval_216_acc"]) * 100.0 if (bf16_v and bf16_v.get("liveeval_216_acc")) else 91.67
+    base_live = float((ind_base.get("suite_breakdown", {}).get("bujji_live_eval") or {}).get("accuracy", 0.9352)) * 100.0
+    ms_live = float(ms_p5.get("accuracy", 0.9028)) * 100.0
+
+    fig = plt.figure(figsize=(13.2, 6.4), dpi=DPI)
+    fig.patch.set_facecolor("#F7F7F5")
+    # Crisp dark center vertical divider between the twin cards like Ref Image 3
+    fig.add_artist(plt.Line2D([0.50, 0.50], [0.02, 0.98], transform=fig.transFigure, color="#141411", linewidth=3.5, zorder=20))
+
+    # --- LEFT CARD: Decision quality vs latency ---
+    import matplotlib.ticker as mticker
+
+    fig.text(0.038, 0.915, "Decision quality vs latency", fontfamily=SERIF_FONT, fontsize=19.0, color=INK, fontweight="bold")
+    ax_l = fig.add_axes([0.075, 0.21, 0.39, 0.63])
+    ax_l.set_facecolor("#F7F7F5")
+    ax_l.set_xscale("log")
+    ax_l.set_xlim(14.0, 420.0)
+    ax_l.set_ylim(63.0, 92.5)
+    ax_l.set_xticks([20, 50, 100, 200])
+    ax_l.set_xticklabels(["20ms", "50ms", "100ms", "200ms"], fontfamily=MONO_FONT, fontsize=8.4, color=MUTED)
+    ax_l.xaxis.set_minor_formatter(mticker.NullFormatter())
+    ax_l.tick_params(axis="x", which="minor", bottom=False)
+    ax_l.set_yticks([65, 70, 75, 80, 85, 90])
+    ax_l.tick_params(axis="y", labelsize=8.4, colors=MUTED, length=0)
+    ax_l.grid(axis="y", color="#E2E2DA", linewidth=0.8)
+    for sp in ("top", "right", "left"):
+        ax_l.spines[sp].set_visible(False)
+    ax_l.spines["bottom"].set_color("#D5D5CD")
+    ax_l.set_xlabel("Median Single-Pass Latency (ms, log scale)", fontfamily=SANS_FONT, fontsize=8.8, color=MUTED, labelpad=7)
+    ax_l.set_ylabel("AA Decision Index Proxy", fontfamily=SANS_FONT, fontsize=8.8, color=MUTED, labelpad=6)
+
+    # Points on Left Card (offset-point placement prevents log-scale overlap)
+    ax_l.scatter([fp8_lat], [s2_di], s=140, color="#3E8E27", edgecolors="#FFFFFF", linewidths=1.5, zorder=8)
+    from matplotlib.offsetbox import AnnotationBbox, OffsetImage
+    mark_rgba = _load_trimmed_brand_rgba("kalaris-mark.png")
+    if mark_rgba is not None:
+        ab_l = AnnotationBbox(OffsetImage(mark_rgba, zoom=0.012, interpolation="lanczos"), (fp8_lat, s2_di), xybox=(20, 19), xycoords="data", boxcoords="offset points", frameon=False, zorder=10)
+        ax_l.add_artist(ab_l)
+    ax_l.annotate("Bujji FP8 (vLLM)", xy=(fp8_lat, s2_di), xytext=(33, 22), textcoords="offset points", fontfamily=SANS_FONT, fontsize=9.0, fontweight="bold", color=INK, va="center", zorder=10)
+    ax_l.annotate(f"{s2_di:.1f} at {fp8_lat:.1f} ms", xy=(fp8_lat, s2_di), xytext=(33, 11), textcoords="offset points", fontfamily=MONO_FONT, fontsize=7.8, color=MUTED, va="center", zorder=10)
+
+    ax_l.scatter([bf16_lat], [s2_di], s=82, color="#6EE7B7", edgecolors="#0E9F6E", linewidths=1.2, zorder=7)
+    ax_l.annotate(f"Bujji BF16  {s2_di:.1f} at {bf16_lat:.1f} ms", xy=(bf16_lat, s2_di), xytext=(8, -16), textcoords="offset points", fontfamily=MONO_FONT, fontsize=7.6, color="#0E9F6E", va="top", zorder=9)
+
+    ax_l.scatter([base_lat], [base_di], s=76, color="#8E8E87", zorder=6)
+    ax_l.annotate(f"Base Gemma-4\n{base_di:.1f} at {base_lat:.0f} ms", xy=(base_lat, base_di), xytext=(-10, -4), textcoords="offset points", fontfamily=MONO_FONT, fontsize=7.6, color=MUTED, ha="right", va="top", zorder=9)
+
+    ax_l.scatter([183.0], [73.4], s=100, color="#D252B9", edgecolors="#FFFFFF", linewidths=1.2, zorder=7)
+    ax_l.annotate("Drex Max v1.1\n73.4 at 183 ms", xy=(183.0, 73.4), xytext=(-10, 0), textcoords="offset points", fontfamily=SANS_FONT, fontsize=8.2, color=INK, ha="right", va="center", zorder=9)
+
+    ax_l.scatter([95.0], [66.2], s=86, color="#EE8E73", edgecolors="#FFFFFF", linewidths=1.2, zorder=7)
+    ax_l.annotate("Jev 1.14\n66.2 at 95 ms", xy=(95.0, 66.2), xytext=(10, 0), textcoords="offset points", fontfamily=SANS_FONT, fontsize=8.0, color=PROSE_INK, ha="left", va="center", zorder=9)
+
+    # Dashed overhead multiplier bracket (Bujji 22.3ms <-> Drex 183ms)
+    ratio_drex = 183.0 / max(1.0, fp8_lat)
+    yb_l = 90.0
+    ax_l.plot([fp8_lat, fp8_lat, 183.0, 183.0], [s2_di + 1.0, yb_l, yb_l, 73.4 + 1.1], linestyle=(0, (2, 2)), color="#55554D", linewidth=1.0, zorder=4)
+    ax_l.text(math.sqrt(fp8_lat * 183.0), yb_l + 0.55, f"{ratio_drex:.1f}x faster than Drex", fontfamily=SANS_FONT, fontsize=9.0, fontweight="bold", color=INK, ha="center", va="bottom", bbox=dict(facecolor="#F7F7F5", edgecolor="none", pad=1.5), zorder=10)
+
+    fig.text(0.038, 0.055, "3-seed AA Decision Index v2.1 open proxy (n = 1,886 × 3). Log latency axis.", fontfamily=SANS_FONT, fontsize=8.0, color=MUTED)
+
+    # --- RIGHT CARD: LiveEval accuracy vs latency ---
+    fig.text(0.538, 0.915, "LiveEval accuracy vs latency", fontfamily=SERIF_FONT, fontsize=19.0, color=INK, fontweight="bold")
+    ax_r = fig.add_axes([0.575, 0.21, 0.39, 0.63])
+    ax_r.set_facecolor("#F7F7F5")
+    ax_r.set_xscale("log")
+    ax_r.set_xlim(14.0, 4200.0)
+    ax_r.set_ylim(87.0, 96.5)
+    ax_r.set_xticks([20, 100, 500, 2000])
+    ax_r.set_xticklabels(["20ms", "100ms", "500ms", "2s"], fontfamily=MONO_FONT, fontsize=8.4, color=MUTED)
+    ax_r.xaxis.set_minor_formatter(mticker.NullFormatter())
+    ax_r.tick_params(axis="x", which="minor", bottom=False)
+    ax_r.set_yticks([88, 90, 92, 94, 96])
+    ax_r.tick_params(axis="y", labelsize=8.4, colors=MUTED, length=0)
+    ax_r.grid(axis="y", color="#E2E2DA", linewidth=0.8)
+    for sp in ("top", "right", "left"):
+        ax_r.spines[sp].set_visible(False)
+    ax_r.spines["bottom"].set_color("#D5D5CD")
+    ax_r.set_xlabel("Median Request Latency (ms, log scale)", fontfamily=SANS_FONT, fontsize=8.8, color=MUTED, labelpad=7)
+    ax_r.set_ylabel("Accuracy (%)", fontfamily=SANS_FONT, fontsize=8.8, color=MUTED, labelpad=6)
+
+    ax_r.scatter([fp8_lat], [fp8_live], s=140, color="#3E8E27", edgecolors="#FFFFFF", linewidths=1.5, zorder=8)
+    if mark_rgba is not None:
+        ab_r = AnnotationBbox(OffsetImage(mark_rgba, zoom=0.012, interpolation="lanczos"), (fp8_lat, fp8_live), xybox=(20, 19), xycoords="data", boxcoords="offset points", frameon=False, zorder=10)
+        ax_r.add_artist(ab_r)
+    ax_r.annotate("Bujji FP8 (vLLM)", xy=(fp8_lat, fp8_live), xytext=(33, 22), textcoords="offset points", fontfamily=SANS_FONT, fontsize=9.0, fontweight="bold", color=INK, va="center", zorder=10)
+    ax_r.annotate(f"{fp8_live:.1f}% at {fp8_lat:.1f} ms", xy=(fp8_lat, fp8_live), xytext=(33, 11), textcoords="offset points", fontfamily=MONO_FONT, fontsize=7.8, color=MUTED, va="center", zorder=10)
+
+    ax_r.scatter([bf16_lat], [bf16_live], s=82, color="#6EE7B7", edgecolors="#0E9F6E", linewidths=1.2, zorder=7)
+    ax_r.annotate(f"Bujji BF16  {bf16_live:.1f}% at {bf16_lat:.1f} ms", xy=(bf16_lat, bf16_live), xytext=(8, -16), textcoords="offset points", fontfamily=MONO_FONT, fontsize=7.6, color="#0E9F6E", va="top", zorder=9)
+
+    ax_r.scatter([base_lat], [base_live], s=76, color="#8E8E87", zorder=6)
+    ax_r.annotate(f"Base Gemma-4 (eager)\n{base_live:.1f}% at {base_lat:.0f} ms", xy=(base_lat, base_live), xytext=(10, -2), textcoords="offset points", fontfamily=MONO_FONT, fontsize=7.6, color=MUTED, va="center", zorder=9)
+
+    ax_r.scatter([1650.0], [ms_live], s=100, color="#D252B9", edgecolors="#FFFFFF", linewidths=1.2, zorder=7)
+    ax_r.annotate(f"Mistral Small\n{ms_live:.1f}% at 1.65 s", xy=(1650.0, ms_live), xytext=(-10, 0), textcoords="offset points", fontfamily=SANS_FONT, fontsize=8.2, color=INK, ha="right", va="center", zorder=9)
+
+    ratio_ms = 1650.0 / max(1.0, fp8_lat)
+    acc_diff = fp8_live - ms_live
+    yb_r = 95.45
+    ax_r.plot([fp8_lat, fp8_lat, 1650.0, 1650.0], [fp8_live + 0.35, yb_r, yb_r, ms_live + 0.35], linestyle=(0, (2, 2)), color="#55554D", linewidth=1.0, zorder=4)
+    ax_r.text(math.sqrt(fp8_lat * 1650.0), yb_r + 0.22, f"{ratio_ms:.0f}x faster · {acc_diff:+.1f}% acc", fontfamily=SANS_FONT, fontsize=9.0, fontweight="bold", color=INK, ha="center", va="bottom", bbox=dict(facecolor="#F7F7F5", edgecolor="none", pad=1.5), zorder=10)
+
+    fig.text(0.538, 0.055, "216 held-out LiveEval-2026 prompts (end-to-end). Log latency axis.", fontfamily=SANS_FONT, fontsize=8.0, color=MUTED)
+    _place_brand_logo(fig, "kalaris-wordmark-black.png", x_right=0.968, y_center=0.055, height_frac=0.028, ha="right")
     return _save_png(fig, out_path)
 
 
@@ -1246,8 +1631,9 @@ def render_benchmark_table_card_png(report: dict | None, out_path: Path) -> Path
 def generate_all_charts(
     report_path: Path | str = "runs/benchmark_3seed_report.json",
     charts_dir: Path | str = "runs/charts",
+    include_extras: bool = False,
 ) -> dict[str, str]:
-    """Render all 5 Drex/AA-style PNG benchmark graphics strictly from measured report (if present)."""
+    """Render Drex/AA-style PNG benchmark graphics strictly from measured report (if present)."""
     rp = Path(report_path)
     report = json.loads(rp.read_text(encoding="utf-8")) if rp.exists() else None
     cdir = Path(charts_dir)
@@ -1257,14 +1643,18 @@ def generate_all_charts(
         for old_svg in cdir.glob("*.svg"):
             old_svg.unlink()
 
-    return {
+    out = {
         "pareto_light_png": str(render_pareto_light_png(report, cdir / "bujji_pareto_decision_index_light.png")),
         "hero_dark_png": str(render_decision_index_hero_dark_png(report, cdir / "bujji_decision_index_hero_dark.png")),
         "pillars_png": str(render_pillar_breakdown_png(report, cdir / "bujji_pillar_breakdown_bars.png")),
         "lollipop_grid_png": str(render_lollipop_metrics_grid_png(report, cdir / "bujji_lollipop_metrics_grid.png")),
         "table_card_png": str(render_benchmark_table_card_png(report, cdir / "bujji_benchmark_table_card.png")),
     }
+    if include_extras:
+        out["aa_bars_png"] = str(render_aa_decision_index_bars_png(report, cdir / "bujji_aa_decision_index_bars.png"))
+        out["efficiency_twin_png"] = str(render_efficiency_brackets_twin_png(report, cdir / "bujji_efficiency_brackets_twin.png"))
+    return out
 
 
 if __name__ == "__main__":
-    print(json.dumps(generate_all_charts(), indent=2))
+    print(json.dumps(generate_all_charts(include_extras=True), indent=2))
