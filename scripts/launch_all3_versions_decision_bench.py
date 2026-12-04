@@ -55,10 +55,10 @@ DEFAULT_EVAL_DS_REPO = "Kalarislabs/Bujji-LiveEval-2026"
 DEFAULT_RECEIPT_PATH = REPO_ROOT / "runs" / "all3_versions_bench_receipt.json"
 
 MODELS_TO_EVAL = (
-    ("base", "Base Gemma-4 26B-A4B", "google/gemma-4-26B-A4B-it", "bf16"),
-    ("bujji_bf16", "Bujji Stage-2 (BF16)", "Kalarislabs/Bujji-26B-A4B-BF16", "bf16"),
     ("bujji_fp8", "Bujji Stage-2 (FP8 MXFP8)", "Kalarislabs/Bujji-FP8", "mxfp8"),
     ("bujji_nvfp4", "Bujji Stage-2 (NVFP4)", "Kalarislabs/Bujji-NVFP4", "nvfp4"),
+    ("bujji_bf16", "Bujji Stage-2 (BF16)", "Kalarislabs/Bujji-26B-A4B-BF16", "bf16"),
+    ("base", "Base Gemma-4 26B-A4B", "google/gemma-4-26B-A4B-it", "bf16"),
 )
 
 
@@ -217,17 +217,20 @@ def load_all_12_decision_benchmarks():
     except Exception as e:
         print("When2Call skip:", e)
 
-    # 6. TIGER-Lab/MMLU-Pro (test, n=150)
+    # 6. TIGER-Lab/MMLU-Pro (test, n=150; 8 deterministic options preserving gold)
     try:
         rows = list(load_dataset("TIGER-Lab/MMLU-Pro", split="test", token=HF_TOKEN))
         cnt = 0
         for i, r in enumerate(rows[:150]):
             raw_opts = [str(o) for o in (r.get("options") or [])]
-            if len(raw_opts) <= 9 and r.get("answer_index") is not None:
-                g = int(r["answer_index"]) + 1
-                if 1 <= g <= len(raw_opts):
-                    items.append({{"id": f"mp_{{i}}", "suite": "mmlu_pro", "context": f"Domain: {{r.get('category', 'general')}}", "question": str(r.get("question", "")), "options": raw_opts, "gold_idx": g}})
-                    cnt += 1
+            ai = int(r["answer_index"]) if r.get("answer_index") is not None else -1
+            if 0 <= ai < len(raw_opts) and len(raw_opts) >= 2:
+                gold_txt = raw_opts[ai]
+                opts = [gold_txt] + [o for j, o in enumerate(raw_opts) if j != ai][:7]
+                random.Random(_dseed(f"mp_{{i}}", "mmlu_opts")).shuffle(opts)
+                g = opts.index(gold_txt) + 1
+                items.append({{"id": f"mp_{{i}}", "suite": "mmlu_pro", "context": f"Domain: {{r.get('category', 'general')}}", "question": str(r.get("question", "")), "options": opts, "gold_idx": g}})
+                cnt += 1
         print(f"Loaded MMLU-Pro: {{cnt}}")
     except Exception as e:
         print("MMLU-Pro skip:", e)
@@ -313,40 +316,23 @@ def load_all_12_decision_benchmarks():
     return items
 
 
-def call_halo_dequant(deq_fn, packed, scale, shape_t, qfmt, gscale_t):
-    """Adaptive caller for halo.kernels.lowp.quantization.dequantize across signature variants."""
-    sig = inspect.signature(deq_fn)
-    pnames = list(sig.parameters.keys())
+def call_halo_dequant(BlockScaledTensor, deq_fn, packed, scale, shape_t, qfmt, axis, block_size, gscale_t):
+    """Reconstruct exact BF16 weights from Halo BlockScaledTensor (mxfp8 / nvfp4)."""
     target_shape = tuple(int(x) for x in shape_t.tolist())
-    scale_in = scale.cuda()
-    packed_in = packed.cuda()
+    is_nvfp4 = (qfmt == "nvfp4")
     gs_inv = (1.0 / gscale_t.to(torch.float32)).cuda() if gscale_t is not None else None
-
-    kw = {{}}
-    for name in pnames:
-        low = name.lower()
-        if "pack" in low or low in ("q", "x", "x_q", "weight_q", "data"):
-            kw[name] = packed_in
-        elif "global" in low:
-            kw[name] = gs_inv
-        elif "scale" in low:
-            kw[name] = scale_in
-        elif "shape" in low:
-            kw[name] = target_shape
-        elif "fmt" in low or "format" in low:
-            kw[name] = qfmt
-
-    if len(kw) >= 2:
-        try:
-            out = deq_fn(**kw)
-            return out.to(torch.bfloat16).cpu()
-        except Exception:
-            pass
-    # Fallback CPU try with keyword binding
-    for k, v in list(kw.items()):
-        if isinstance(v, torch.Tensor):
-            kw[k] = v.cpu()
-    out = deq_fn(**kw)
+    bst = BlockScaledTensor(
+        data=packed.cuda(),
+        scales=scale.cuda(),
+        block_size=int(block_size),
+        axis=int(axis),
+        packed=bool(is_nvfp4),
+        pow2_scale=not is_nvfp4,
+        global_scale=gs_inv,
+    )
+    out = deq_fn(bst)
+    assert tuple(out.shape) == target_shape, f"Shape mismatch: got {{tuple(out.shape)}} vs expected {{target_shape}}"
+    assert torch.isfinite(out).all(), "Non-finite values in dequantized weight"
     return out.to(torch.bfloat16).cpu()
 
 
@@ -354,8 +340,7 @@ def prepare_model_dir(repo_id, precision):
     if precision == "bf16":
         return repo_id, None
 
-    from halo.kernels.lowp.quantization import dequantize
-    print(f"[Dequant] Inspecting halo.kernels.lowp.quantization.dequantize: {{inspect.signature(dequantize)}}")
+    from halo.kernels.lowp.quantization import BlockScaledTensor, dequantize
 
     src_dir = Path(f"/tmp/lowp_src_{{precision}}")
     out_dir = Path(f"/tmp/dequant_bf16_{{precision}}")
@@ -370,6 +355,10 @@ def prepare_model_dir(repo_id, precision):
     cfg = json.loads((src_dir / "config.json").read_text(encoding="utf-8"))
     qcfg = cfg.pop("quantization_config", {{}})
     qfmt = str(qcfg.get("format", precision))
+    default_bs = int(qcfg.get("block_size", 16 if qfmt == "nvfp4" else 32))
+    default_axis = int(qcfg.get("contraction_axis", -1))
+    qweights = set(qcfg.get("quantized_weights") or [])
+    weight_axes = dict(qcfg.get("weight_axes") or {{}})
     (out_dir / "config.json").write_text(json.dumps(cfg, indent=2), encoding="utf-8")
 
     for p in src_dir.iterdir():
@@ -389,6 +378,13 @@ def prepare_model_dir(repo_id, precision):
         out_sd = {{}}
 
         for pref in prefixes:
+            if pref in qweights:
+                orig_name = pref
+            elif f"{{pref}}.weight" in qweights:
+                orig_name = f"{{pref}}.weight"
+            else:
+                orig_name = f"{{pref}}.weight" if not pref.endswith(".weight") else pref
+            axis = int(weight_axes.get(orig_name, default_axis))
             pk = f"{{pref}}.weight_packed"
             sk = f"{{pref}}.weight_scale"
             shk = f"{{pref}}.weight_shape"
@@ -397,9 +393,10 @@ def prepare_model_dir(repo_id, precision):
             gscale_t = sd.get(gk)
             if gk in sd:
                 consumed.add(gk)
-            deq_w = call_halo_dequant(dequantize, sd[pk], sd[sk], sd[shk], qfmt, gscale_t)
-            wname = f"{{pref}}.weight"
-            out_sd[wname] = deq_w
+            deq_w = call_halo_dequant(BlockScaledTensor, dequantize, sd[pk], sd[sk], sd[shk], qfmt, axis, default_bs, gscale_t)
+            out_sd[orig_name] = deq_w
+            if n_deq == 0:
+                print(f"[Dequant] First layer OK: {{orig_name}} shape={{tuple(deq_w.shape)}} dtype={{deq_w.dtype}}")
             n_deq += 1
 
         for k, v in sd.items():
@@ -412,6 +409,7 @@ def prepare_model_dir(repo_id, precision):
         for k in out_sd:
             new_weight_map[k] = sf.name
         del sd, out_sd
+        sf.unlink(missing_ok=True)
         torch.cuda.empty_cache()
 
     if (src_dir / "model.safetensors.index.json").exists():
@@ -542,24 +540,26 @@ report = {{
     "suites": sorted(set(x["suite"] for x in items)),
     "models": {{}},
 }}
+hf_api = HfApi(token=HF_TOKEN)
+out_p = Path("/tmp/all3_versions_decision_benchmark.json")
 for key, label, repo_id, prec in MODELS:
     report["models"][key] = eval_single_model(key, label, repo_id, prec, items)
+    if "bujji_bf16" in report["models"]:
+        bf16_acc = report["models"]["bujji_bf16"]["overall_accuracy"]
+        report["quant_parity_vs_bf16_pct"] = {{
+            k: round((report["models"][k]["overall_accuracy"] - bf16_acc) * 100.0, 2)
+            for k in ("bujji_fp8", "bujji_nvfp4")
+            if k in report["models"]
+        }}
+    out_p.write_text(json.dumps(report, indent=2), encoding="utf-8")
+    hf_api.upload_file(
+        path_or_fileobj=str(out_p),
+        path_in_repo=OUTPUT_REPO_PATH,
+        repo_id=EVAL_DS_REPO,
+        repo_type="dataset",
+        commit_message=f"Checkpoint All-3-Versions Decision Model Benchmark after {{key}}",
+    )
 
-bf16_acc = report["models"]["bujji_bf16"]["overall_accuracy"]
-report["quant_parity_vs_bf16_pct"] = {{
-    k: round((report["models"][k]["overall_accuracy"] - bf16_acc) * 100.0, 2)
-    for k in ("bujji_fp8", "bujji_nvfp4")
-}}
-
-out_p = Path("/tmp/all3_versions_decision_benchmark.json")
-out_p.write_text(json.dumps(report, indent=2), encoding="utf-8")
-HfApi(token=HF_TOKEN).upload_file(
-    path_or_fileobj=str(out_p),
-    path_in_repo=OUTPUT_REPO_PATH,
-    repo_id=EVAL_DS_REPO,
-    repo_type="dataset",
-    commit_message="Upload All-3-Versions (BF16/FP8/NVFP4) 12-Suite Decision Model Benchmark report",
-)
 print("ALL3_DECISION_BENCH_COMPLETE:", json.dumps(report, indent=2))
 '''
 
