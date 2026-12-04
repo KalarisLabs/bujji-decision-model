@@ -38,12 +38,12 @@
 
 ## Model Family & Verified Quantization Integrity
 
-| Variant | Precision | Size (`GiB`) | HF Commit / SHA256 | Parity Status | Hugging Face Repo |
+| Variant | Precision | Size (`GiB`) | HF Commit / SHA256 | 12-Suite Acc (`n=2,260`) & Parity | Hugging Face Repo |
 |---|---|---:|---|---|---|
-| **Bujji (Flagship Hub)** | Multi-precision | — | Canonical family hub | Benchmarks & cards | [`Kalarislabs/Bujji`](https://huggingface.co/Kalarislabs/Bujji) |
-| **Bujji-26B-A4B (BF16)** | `BF16` (`T*=0.981511`) | `48.10 GiB` | `56b88c94` (11 shards) | `98.75%` (`n=80` live) | [`Kalarislabs/Bujji-26B-A4B-BF16`](https://huggingface.co/Kalarislabs/Bujji-26B-A4B-BF16) |
-| **Bujji-FP8 (`MXFP8`)** | `e4m3fn` (blk-32) | `26.98 GiB` | `c04e429d` (`sha256: 5eeb9b5e...`) | `relerr 0.0277 <= 0.08` **PASS** | [`Kalarislabs/Bujji-FP8`](https://huggingface.co/Kalarislabs/Bujji-FP8) |
-| **Bujji-NVFP4 (`NVFP4`)** | `e2m1` (blk-16) | `16.78 GiB` | `bf9c3527` (`sha256: 9b5690df...`) | `relerr 0.0957 <= 0.25` **PASS** | [`Kalarislabs/Bujji-NVFP4`](https://huggingface.co/Kalarislabs/Bujji-NVFP4) |
+| **Bujji (Flagship Hub)** | Multi-precision | — | Canonical family hub | `vLLM` + `All-3` benchmarks | [`Kalarislabs/Bujji`](https://huggingface.co/Kalarislabs/Bujji) |
+| **Bujji-26B-A4B (BF16)** | `BF16` (`T*=0.981511`) | `48.10 GiB` | `56b88c94` (11 shards) | **`81.42%`** (`33.48 ms` vLLM) | [`Kalarislabs/Bujji-26B-A4B-BF16`](https://huggingface.co/Kalarislabs/Bujji-26B-A4B-BF16) |
+| **Bujji-FP8 (`MXFP8`)** | `e4m3fn` (blk-32) | `26.98 GiB` | `c04e429d` (`sha256: 5eeb9b5e...`) | **`81.59%` (`+0.17%` vs BF16, `22.25 ms` vLLM)** | [`Kalarislabs/Bujji-FP8`](https://huggingface.co/Kalarislabs/Bujji-FP8) |
+| **Bujji-NVFP4 (`NVFP4`)** | `e2m1` (blk-16) | `16.78 GiB` | `bf9c3527` (`sha256: 9b5690df...`) | **`80.58%` (`-0.84%` vs BF16)** · `0.0957` relerr | [`Kalarislabs/Bujji-NVFP4`](https://huggingface.co/Kalarislabs/Bujji-NVFP4) |
 
 ---
 
@@ -71,6 +71,33 @@
 ![Pillar Breakdown](results/charts/bujji_pillar_breakdown_bars.png)
 ![Pareto Frontier](results/charts/bujji_pareto_decision_index_light.png)
 ![Multi-Metric Diagnostics](results/charts/bujji_lollipop_metrics_grid.png)
+
+---
+
+## All-3-Versions 12-Suite Decision Model Benchmark (`n = 2,260 × 4`)
+
+End-to-end single-pass System 1 evaluation of all three shipped Bujji checkpoints (`Kalarislabs/Bujji-FP8` reconstructed via Halo `BlockScaledTensor` dequantization, `Kalarislabs/Bujji-26B-A4B-BF16`, and `Kalarislabs/Bujji-NVFP4`) against `google/gemma-4-26B-A4B-it` across `12` Decision, Judging, Tool-Use, Reasoning, and Safety benchmarks plus `120` option-order symmetry pairs — see [results/all3_versions_decision_benchmark.json](results/all3_versions_decision_benchmark.json).
+
+| Benchmark Suite (`n = 2,260` Total) | **Bujji-FP8 (`MXFP8`)** | **Bujji-BF16** | **Bujji-NVFP4** | Base Gemma-4 26B-A4B | **FP8 vs. Base** |
+|---|---:|---:|---:|---:|---|
+| **Overall 12-Suite Accuracy** | **`81.59%`** | `81.42%` | `80.58%` | `77.08%` | **`+4.51%`** |
+| **Calibration `ECE`** *(lower is better)* | **`0.0827`** | `0.0867` | `0.0909` | `0.2061` | **`2.5×` cleaner** |
+| **Mean Brier Score** *(lower is better)* | **`0.1385`** | `0.1391` | `0.1430` | `0.2103` | **`-34.1%` lower** |
+| **Symmetry Flip-Rate** *(120 pairs, ↓)* | **`3.33%`** | `5.83%` | `5.00%` | `18.33%` | **`5.5×` fewer flips** |
+| **`allenai/reward-bench`** (`200`) | **`92.00%`** | **`92.00%`** | `90.50%` | **`92.00%`** | `0.00%` |
+| **`ScalerLab/JudgeBench`** (`gpt`, `200`, S1) | `52.00%` | **`53.50%`** | **`53.50%`** | `48.50%` | `+3.50%` (`+5.0%` BF16/NVFP4) |
+| **`choyiny/decidebench`** Item / Pair (`258`) | **`88.76%` / `79.07%`** | `86.82%` / `75.97%` | `85.66%` / `72.87%` | `87.21%` / `75.19%` | **`+1.55%` / `+3.88%`** |
+| **`jgeuter/OpenDecisions`** (`200`) | **`97.50%`** | **`97.50%`** | `97.00%` | `97.00%` | `+0.50%` |
+| **`nvidia/When2Call`** (`mcq`, `200`) | **`78.50%`** | `76.00%` | `75.00%` | `41.50%` | **`+37.00%`** |
+| **`TIGER-Lab/MMLU-Pro`** (`test`, `150`, 8-opt) | `51.33%` | **`53.33%`** | `50.67%` | `50.67%` | `+0.66%` (`+2.66%` BF16) |
+| **`ARC-Challenge`** (`test`, `150`) | **`97.33%`** | **`97.33%`** | `96.00%` | `96.67%` | `+0.66%` |
+| **`ARC-Easy`** (`test`, `150`) | **`100.00%`** | `99.33%` | `99.33%` | **`100.00%`** | `0.00%` |
+| **`Rowan/hellaswag`** (`val`, `150`) | `78.00%` | `78.00%` | **`78.67%`** | **`78.67%`** | `-0.67%` |
+| **`AI4Sec/cti-bench`** (`cti-mcq`, `150`) | **`74.00%`** | **`74.00%`** | `71.33%` | `70.00%` | **`+4.00%`** |
+| **`deepset/prompt-injections`** (`116`) | `95.69%` | **`96.55%`** | `94.83%` | `87.93%` | **`+7.76%` (`+8.62%` BF16)** |
+| **`Bujji-LiveEval-2026`** (`216`) | `92.13%` | `92.13%` | `91.67%` | `93.52%` | `-1.39%` (`92.13%` @ `22.25 ms` vLLM FP8) |
+
+> **Honest Scope Note:** `JudgeBench` (`53.5%` BF16/NVFP4, `52.0%` FP8 vs `48.5%` Base) is scored here under single-token System 1 classification without chain-of-thought reasoning traces, whereas `RewardBench` reaches **`92.00%`** and tool/abstention decisions on `When2Call` jump **`+37.00%`**. Quantization parity vs BF16 holds tightly at **`+0.17%`** for `Bujji-FP8` and **`-0.84%`** for `Bujji-NVFP4`.
 
 ---
 

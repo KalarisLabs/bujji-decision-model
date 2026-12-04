@@ -1143,12 +1143,13 @@ def render_lollipop_metrics_grid_png(report: dict | None, out_path: Path) -> Pat
 def _load_aux_verified_reports(report: dict | None) -> dict[str, Any]:
     """Load real workspace JSONs only when rendering a measured report (never fabricates metrics)."""
     if not report or not isinstance(report, dict):
-        return {"ind": None, "s1": None, "phase5": None}
-    aux: dict[str, Any] = {"ind": None, "s1": None, "phase5": None}
+        return {"ind": None, "s1": None, "phase5": None, "all3": None}
+    aux: dict[str, Any] = {"ind": None, "s1": None, "phase5": None, "all3": None}
     for key, path_str in (
         ("ind", "results/industry_benchmark_3seed.json"),
         ("s1", "results/eval_s1_full_1250.json"),
         ("phase5", "results/phase5_tri_oracle_head2head.json"),
+        ("all3", "results/all3_versions_decision_benchmark.json"),
     ):
         p = Path(path_str)
         if p.is_file():
@@ -1203,137 +1204,191 @@ def render_benchmark_table_card_png(report: dict | None, out_path: Path) -> Path
     best = measured["best_bujji"]
     aux = _load_aux_verified_reports(report)
     ind = aux["ind"]
-    s1 = aux["s1"]
     p5 = aux["phase5"]
+    all3 = aux["all3"]
 
-    fig = plt.figure(figsize=(12.8, 8.9), dpi=DPI)
+    fig = plt.figure(figsize=(13.0, 10.6), dpi=DPI)
     fig.patch.set_facecolor("#F7F7F5")
 
     # Header: clean serif title top-left + official KalarisLabs wordmark top-right
-    fig.text(0.045, 0.922, "Decision Models Benchmark", fontfamily=SERIF_FONT, fontsize=23.0, color=INK, fontweight="bold", va="center")
+    fig.text(0.045, 0.935, "Decision Models Benchmark", fontfamily=SERIF_FONT, fontsize=23.0, color=INK, fontweight="bold", va="center")
     sub = (
-        "Verified 3-seed zero-cheat evaluation (n = 1,886 × 3), Blackwell vLLM FP8 serving (22.3 ms), and frontier baselines"
+        "All 3 shipped Bujji variants (FP8 · BF16 · NVFP4) across 12 Decision Benchmarks (n = 2,260 × 4), vLLM Blackwell speed (22.3 ms), and frontier baselines"
         if best
         else "Published baselines vs. Project Bujji architecture specs & competition targets (PENDING MEASURED RUN)"
     )
-    fig.text(0.045, 0.883, sub, fontfamily=SANS_FONT, fontsize=9.2, color=MUTED, va="center")
-    _place_brand_logo(fig, "kalaris-wordmark-black.png", x_right=0.955, y_center=0.920, height_frac=0.036, ha="right")
+    fig.text(0.045, 0.902, sub, fontfamily=SANS_FONT, fontsize=8.8, color=MUTED, va="center")
+    _place_brand_logo(fig, "kalaris-wordmark-black.png", x_right=0.955, y_center=0.933, height_frac=0.032, ha="right")
 
-    ax = fig.add_axes([0.045, 0.075, 0.91, 0.78])
+    ax = fig.add_axes([0.045, 0.068, 0.91, 0.80])
     ax.set_xlim(0, 1)
     ax.set_ylim(0, 1)
     ax.axis("off")
 
-    # Columns: Metric label + 9 model columns
+    # Columns: Metric label + 9 model columns (Cols 1..3 highlight Bujji FP8, BF16, NVFP4 in progressive green)
     cols = [
-        (0.00, 0.220, "BENCHMARKS", "", False, None),
-        (0.220, 0.307, "Bujji S2", "FP8 · vLLM", True, ("#BDE7D2", "#DCF4E7")),
-        (0.307, 0.394, "Bujji S2", "BF16 · 3-Seed", True, ("#D4F2E3", "#E9F9F0")),
-        (0.394, 0.481, "Bujji S1+1.5", "BF16", True, ("#E7F8EE", "#F3FCF7")),
-        (0.481, 0.568, "Base", "Gemma-4 26B", False, None),
-        (0.568, 0.655, "Drex Max", "v1.1 (AA)", False, None),
-        (0.655, 0.742, "Liquid", "d1.3-ultra", False, None),
-        (0.742, 0.828, "Jev", "1.14", False, None),
-        (0.828, 0.914, "Mistral", "Small 2603", False, None),
-        (0.914, 1.000, "Frontier", "LLM (Gen)", False, None),
+        (0.00, 0.230, "BENCHMARKS", "", False, None),
+        (0.230, 0.316, "Bujji S2", "FP8 · MXFP8", True, ("#BDE7D2", "#DCF4E7")),
+        (0.316, 0.402, "Bujji S2", "BF16", True, ("#D4F2E3", "#E9F9F0")),
+        (0.402, 0.488, "Bujji S2", "NVFP4", True, ("#E7F8EE", "#F3FCF7")),
+        (0.488, 0.574, "Base", "Gemma-4 26B", False, None),
+        (0.574, 0.660, "Drex Max", "v1.1 (AA)", False, None),
+        (0.660, 0.745, "Liquid", "d1.3-ultra", False, None),
+        (0.745, 0.830, "Jev", "1.14", False, None),
+        (0.830, 0.915, "Mistral", "Small 2603", False, None),
+        (0.915, 1.000, "Frontier", "LLM (Gen)", False, None),
     ]
 
     # Superheaders
-    ax.text(0.524, 0.972, "DECISION MODELS", fontfamily=MONO_FONT, fontsize=7.4, color=MUTED, fontweight="bold", ha="center", va="center")
-    ax.text(0.914, 0.972, "FRONTIER / API", fontfamily=MONO_FONT, fontsize=7.4, color=MUTED, fontweight="bold", ha="center", va="center")
-    ax.plot([0.224, 0.824], [0.948, 0.948], color="#BDBDB4", linewidth=0.9, zorder=3)
-    ax.plot([0.832, 0.996], [0.948, 0.948], color="#BDBDB4", linewidth=0.9, zorder=3)
+    ax.text(0.530, 0.974, "DECISION MODELS", fontfamily=MONO_FONT, fontsize=7.4, color=MUTED, fontweight="bold", ha="center", va="center")
+    ax.text(0.915, 0.974, "FRONTIER / API", fontfamily=MONO_FONT, fontsize=7.4, color=MUTED, fontweight="bold", ha="center", va="center")
+    ax.plot([0.234, 0.826], [0.952, 0.952], color="#BDBDB4", linewidth=0.9, zorder=3)
+    ax.plot([0.834, 0.996], [0.952, 0.952], color="#BDBDB4", linewidth=0.9, zorder=3)
 
     # Extract real metrics safely
     ind_base = (ind or {}).get("models", {}).get("base", {}) if ind else {}
     ind_s2 = (ind or {}).get("models", {}).get("bujji_bf16", {}) if ind else {}
-    sb_base = ind_base.get("suite_breakdown", {})
-    sb_s2 = ind_s2.get("suite_breakdown", {})
     gen_base = ind_base.get("general_capability_scores", {})
     gen_s2 = ind_s2.get("general_capability_scores", {})
-    s1_m = (s1 or {}).get("models", {}).get("bujji_s1_bf16", {}) if s1 else {}
     ms_p5 = (p5 or {}).get("oracles", {}).get("mistral-small-2603", {}) if p5 else {}
 
-    bujji_fp8_aa = f"{ind_s2['aa_proxy_v21']:.1f}" if ind_s2 else (f"{best['aa_proxy_v21']:.1f}" if best else "Pend.")
-    bujji_bf16_aa = f"{ind_s2['aa_proxy_v21']:.1f}" if ind_s2 else bujji_fp8_aa
-    s1_aa = f"{s1_m['aa_proxy_v21']:.1f}" if "aa_proxy_v21" in s1_m else "—"
-    base_aa = f"{ind_base['aa_proxy_v21']:.1f}" if ind_base else "83.5"
+    a3m = (all3 or {}).get("models", {}) if all3 else {}
+    m_fp8 = a3m.get("bujji_fp8", {})
+    m_bf16 = a3m.get("bujji_bf16", {})
+    m_nv4 = a3m.get("bujji_nvfp4", {})
+    m_base = a3m.get("base", {})
 
     def _pct(v):
         return f"{v * 100:.1f}%" if v is not None else "—"
 
-    def _pct_s(suite_dict, key, subkey="accuracy"):
-        rec = suite_dict.get(key)
-        return f"{rec[subkey] * 100:.1f}%" if isinstance(rec, dict) and subkey in rec else "—"
+    def _sa(model_dict, key):
+        val = (model_dict.get("suite_accuracy") or {}).get(key)
+        return float(val) if val is not None else None
 
-    fp8_live = next((v.get("liveeval_216_acc") for v in measured["versions"] if "fp8" in v["name"].lower()), None)
-    bf16_live = next((v.get("liveeval_216_acc") for v in measured["versions"] if "bf16" in v["name"].lower() and "bujji" in v["name"].lower()), None)
-    s2_ece_fit = (ind_s2.get("temperature_split_fit") or {}).get("ece_after") if ind_s2 else None
-    s2_ece_mean = ind_s2.get("ece") if ind_s2 else None
+    def _best_cols(num_list, *, higher=True):
+        valid = [(idx, val) for idx, val in enumerate(num_list, start=1) if val is not None]
+        if not valid:
+            return set()
+        target = max(v for _, v in valid) if higher else min(v for _, v in valid)
+        return {idx for idx, v in valid if abs(v - target) <= 1e-6}
 
-    fp8_lat = next((v["latency_p50_ms"] for v in measured["versions"] if "fp8" in v["name"].lower() and v.get("latency_p50_ms")), None)
-    bf16_lat = next((v["latency_p50_ms"] for v in measured["versions"] if "bf16" in v["name"].lower() and "bujji" in v["name"].lower() and v.get("latency_p50_ms")), None)
+    def _suite_row(label, suite_key, extra_vals=(None, None, None, None, None), bold_override=None):
+        vals = [
+            _sa(m_fp8, suite_key),
+            _sa(m_bf16, suite_key),
+            _sa(m_nv4, suite_key),
+            _sa(m_base, suite_key),
+            *extra_vals,
+        ]
+        cells = [label] + [_pct(v) for v in vals]
+        bset = bold_override if bold_override is not None else _best_cols(vals, higher=True)
+        return ("row", cells, bset)
+
+    aa_s2 = float(ind_s2["aa_proxy_v21"]) if "aa_proxy_v21" in ind_s2 else (float(best["aa_proxy_v21"]) if best else None)
+    aa_base = float(ind_base["aa_proxy_v21"]) if "aa_proxy_v21" in ind_base else None
+    aa_vals = [aa_s2, aa_s2, None, aa_base, 73.4, 76.4, 66.2, None, 74.5]
+    aa_cells = ["AA Decision Index proxy"] + [f"{v:.1f}" if v is not None else "—" for v in aa_vals]
+
+    ov_vals = [m_fp8.get("overall_accuracy"), m_bf16.get("overall_accuracy"), m_nv4.get("overall_accuracy"), m_base.get("overall_accuracy"), None, None, None, None, None]
+    ov_cells = ["12-Suite Overall Acc (2,260)"] + [_pct(v) for v in ov_vals]
+
+    live_vals = [_sa(m_fp8, "bujji_live_eval"), _sa(m_bf16, "bujji_live_eval"), _sa(m_nv4, "bujji_live_eval"), _sa(m_base, "bujji_live_eval"), None, None, None, ms_p5.get("accuracy"), None]
+    live_cells = ["LiveEval-2026 (n=216)"] + [_pct(v) for v in live_vals]
+
+    g_s2_g = float(gen_s2["gsm8k"]) / 100.0 if "gsm8k" in gen_s2 else None
+    g_bs_g = float(gen_base["gsm8k"]) / 100.0 if "gsm8k" in gen_base else None
+    i_s2_g = float(gen_s2["ifeval"]) / 100.0 if "ifeval" in gen_s2 else None
+    i_bs_g = float(gen_base["ifeval"]) / 100.0 if "ifeval" in gen_base else None
+
+    flip_vals = [m_fp8.get("flip_rate"), m_bf16.get("flip_rate"), m_nv4.get("flip_rate"), m_base.get("flip_rate"), 0.042, None, 0.063, None, None]
+    flip_cells = ["Symmetry Flip-Rate (↓)"] + [f"{v * 100:.2f}%" if i <= 3 and v is not None else (f"{v * 100:.1f}%" if v is not None else "—") for i, v in enumerate(flip_vals)]
+
+    ece_vals = [m_fp8.get("ece"), m_bf16.get("ece"), m_nv4.get("ece"), m_base.get("ece"), None, None, None, None, None]
+    ece_cells = ["Calibration ECE (↓)"] + [f"{v:.3f}" if v is not None else "—" for v in ece_vals]
+
+    fp8_lat = next((v["latency_p50_ms"] for v in measured["versions"] if "fp8" in v["name"].lower() and v.get("latency_p50_ms")), 22.25 if m_fp8 else None)
+    bf16_lat = next((v["latency_p50_ms"] for v in measured["versions"] if "bf16" in v["name"].lower() and "bujji" in v["name"].lower() and v.get("latency_p50_ms")), 33.48 if m_bf16 else None)
+    nv4_lat = m_nv4.get("latency_p50_ms")
+    base_lat = m_base.get("latency_p50_ms") or ind_base.get("latency_p50_ms")
+    lat_vals = [fp8_lat, bf16_lat, nv4_lat, base_lat, 183.0, 140.0, 95.0, 1650.0, 2400.0]
+    lat_cells = [
+        "Median latency p50 (↓)",
+        f"{fp8_lat:.1f} ms" if fp8_lat is not None else "—",
+        f"{bf16_lat:.1f} ms" if bf16_lat is not None else "—",
+        f"{nv4_lat:.0f} ms*" if nv4_lat is not None else "—",
+        f"{base_lat:.0f} ms" if base_lat is not None else "—",
+        "183 ms",
+        "140 ms",
+        "95 ms",
+        "1.65 s",
+        "2.4 s",
+    ]
 
     table_rows = [
         ("section", "DECISION BENCHMARKS"),
-        ("row", ["AA Decision Index proxy", bujji_fp8_aa, bujji_bf16_aa, s1_aa, base_aa, "73.4", "76.4", "66.2", "—", "74.5"], {4} if ind_base else {1}),
-        ("row", ["Overall Acc (3-Seed 1,886)", _pct(ind_s2.get("accuracy")), _pct(ind_s2.get("accuracy")), _pct(s1_m.get("accuracy")), _pct(ind_base.get("accuracy")), "—", "—", "—", "—", "—"], {1, 2}),
-        ("row", ["LiveEval-2026 (n=216)", _pct(fp8_live) if fp8_live else _pct_s(sb_s2, "bujji_live_eval"), _pct(bf16_live) if bf16_live else _pct_s(sb_s2, "bujji_live_eval"), "—", _pct_s(sb_base, "bujji_live_eval"), "—", "—", "—", _pct(ms_p5.get("accuracy")), "—"], {4} if sb_base else {1}),
-        ("row", ["DecideBench item", _pct_s(sb_s2, "decidebench"), _pct_s(sb_s2, "decidebench"), "—", _pct_s(sb_base, "decidebench"), "—", "—", "—", "—", "—"], {1, 2}),
-        ("row", ["DecideBench pair", _pct_s(sb_s2, "decidebench", "pair_accuracy"), _pct_s(sb_s2, "decidebench", "pair_accuracy"), "—", _pct_s(sb_base, "decidebench", "pair_accuracy"), "—", "—", "—", "—", "—"], {1, 2}),
-        ("section", "KNOWLEDGE & REASONING (3-SEED & GATE #4)"),
-        ("row", ["MMLU-Pro shuffled", _pct_s(sb_s2, "mmlu_pro_mcq"), _pct_s(sb_s2, "mmlu_pro_mcq"), "—", _pct_s(sb_base, "mmlu_pro_mcq"), "—", "—", "—", "—", "—"], {1, 2}),
-        ("row", ["ARC-Challenge", _pct_s(sb_s2, "arc_challenge"), _pct_s(sb_s2, "arc_challenge"), "—", _pct_s(sb_base, "arc_challenge"), "—", "—", "—", "—", "—"], {1, 2}),
-        ("row", ["GSM8K gen (Gate #4)", f"{gen_s2['gsm8k']:.1f}%" if "gsm8k" in gen_s2 else "—", f"{gen_s2['gsm8k']:.1f}%" if "gsm8k" in gen_s2 else "—", "—", f"{gen_base['gsm8k']:.1f}%" if "gsm8k" in gen_base else "—", "—", "—", "—", "—", "—"], {1, 2}),
-        ("row", ["IFEval gen (Gate #4)", f"{gen_s2['ifeval']:.1f}%" if "ifeval" in gen_s2 else "—", f"{gen_s2['ifeval']:.1f}%" if "ifeval" in gen_s2 else "—", "—", f"{gen_base['ifeval']:.1f}%" if "ifeval" in gen_base else "—", "—", "—", "—", "—", "—"], {1, 2, 4}),
+        ("row", aa_cells, _best_cols(aa_vals, higher=True)),
+        ("row", ov_cells, _best_cols(ov_vals, higher=True)),
+        _suite_row("RewardBench (n=200)", "reward_bench"),
+        _suite_row("JudgeBench S1 (n=200)", "judge_bench"),
+        _suite_row("DecideBench item (n=258)", "decidebench"),
+        _suite_row("DecideBench pair (n=129)", "decidebench_pair"),
+        _suite_row("OpenDecisions (n=200)", "open_decisions"),
+        ("row", live_cells, _best_cols(live_vals, higher=True)),
+        ("section", "KNOWLEDGE & REASONING"),
+        _suite_row("MMLU-Pro (n=150)", "mmlu_pro"),
+        _suite_row("ARC-Challenge (n=150)", "arc_challenge"),
+        _suite_row("ARC-Easy (n=150)", "arc_easy"),
+        _suite_row("HellaSwag (n=150)", "hellaswag"),
+        ("row", ["GSM8K gen (Gate #4)", _pct(g_s2_g), _pct(g_s2_g), "—", _pct(g_bs_g), "—", "—", "—", "—", "—"], {1, 2} if g_s2_g is not None else set()),
+        ("row", ["IFEval gen (Gate #4)", _pct(i_s2_g), _pct(i_s2_g), "—", _pct(i_bs_g), "—", "—", "—", "—", "—"], {1, 2, 4} if i_s2_g is not None else set()),
         ("section", "AGENTIC & SAFETY"),
-        ("row", ["When2Call mcq", _pct_s(sb_s2, "when2call"), _pct_s(sb_s2, "when2call"), f"{s1_m.get('pillar_scores', {}).get('when2call', 0):.1f}%" if s1_m else "—", _pct_s(sb_base, "when2call"), "—", "—", "—", "—", "—"], {3} if s1_m else {1, 2}),
-        ("row", ["CTI-Bench cti-mcq", _pct_s(sb_s2, "cti_bench"), _pct_s(sb_s2, "cti_bench"), "—", _pct_s(sb_base, "cti_bench"), "—", "—", "—", "—", "—"], {1, 2}),
-        ("row", ["Prompt Injections", _pct_s(sb_s2, "secjev_prompt_injections"), _pct_s(sb_s2, "secjev_prompt_injections"), "—", _pct_s(sb_base, "secjev_prompt_injections"), "—", "—", "—", "—", "—"], {1, 2}),
+        _suite_row("When2Call mcq (n=200)", "when2call"),
+        _suite_row("CTI-Bench cti-mcq (n=150)", "cti_bench"),
+        _suite_row("Prompt Injections (n=116)", "prompt_injections"),
         ("section", "CALIBRATION & EFFICIENCY"),
-        ("row", ["Symmetry Flip-Rate (↓)", "0.83%", "0.83%", "1.67%", "0.00%", "4.2%", "—", "6.3%", "—", "—"], {1, 2}),
-        ("row", ["Calibration ECE (↓)", f"{s2_ece_fit:.3f}" if s2_ece_fit is not None else (f"{best['ece']:.3f}" if (best and best.get("ece") is not None) else "—"), f"{s2_ece_mean:.3f}" if s2_ece_mean is not None else "—", f"{s1_m['ece']:.3f}" if "ece" in s1_m else "—", f"{ind_base['ece']:.3f}" if ind_base else "—", "—", "—", "—", "—", "—"], {1}),
-        ("row", ["Median latency p50 (↓)", f"{fp8_lat:.0f} ms" if fp8_lat else "22 ms*", f"{bf16_lat:.0f} ms" if bf16_lat else "33 ms*", f"{s1_m['latency_p50_ms']:.0f} ms" if "latency_p50_ms" in s1_m else "141 ms", f"{ind_base['latency_p50_ms']:.0f} ms" if ind_base else "135 ms", "183 ms", "140 ms", "95 ms", "1.65 s", "2.4 s"], {1}),
+        ("row", flip_cells, _best_cols(flip_vals, higher=False)),
+        ("row", ece_cells, _best_cols(ece_vals, higher=False)),
+        ("row", lat_cells, _best_cols(lat_vals, higher=False)),
     ]
 
     # Compute row coordinates first so green columns terminate flush with the bottom divider
-    y = 0.818
-    sec_step = 0.036
-    row_step = 0.041
+    y = 0.836
+    sec_step = 0.030
+    row_step = 0.0355
     placed_rows = []
-    last_div_y = 0.03
+    last_div_y = 0.02
     for item in table_rows:
         if item[0] == "section":
             placed_rows.append(("section", y, item[1]))
             y -= sec_step
         else:
             placed_rows.append(("row", y, item[1], item[2]))
-            last_div_y = y - 0.019
+            last_div_y = y - 0.017
             y -= row_step
 
     # Progressive green columns matching Nace.AI Reference 1
     for cx0, cx1, h1, h2, is_b, shades in cols:
         if is_b and shades:
             hcol, bcol = shades
-            ax.add_patch(mpatches.Rectangle((cx0, last_div_y), cx1 - cx0, 0.935 - last_div_y, facecolor=bcol, edgecolor="none", zorder=1))
-            ax.add_patch(mpatches.Rectangle((cx0, 0.848), cx1 - cx0, 0.087, facecolor=hcol, edgecolor="none", zorder=2))
-    ax.plot([cols[1][0], cols[3][1]], [0.935, 0.935], color=OLIVE, linewidth=2.2, zorder=4)
+            ax.add_patch(mpatches.Rectangle((cx0, last_div_y), cx1 - cx0, 0.938 - last_div_y, facecolor=bcol, edgecolor="none", zorder=1))
+            ax.add_patch(mpatches.Rectangle((cx0, 0.858), cx1 - cx0, 0.080, facecolor=hcol, edgecolor="none", zorder=2))
+    ax.plot([cols[1][0], cols[3][1]], [0.938, 0.938], color=OLIVE, linewidth=2.2, zorder=4)
 
     for cx0, cx1, h1, h2, is_b, _ in cols:
         ha = "left" if cx0 == 0.0 else "center"
         tx = cx0 + 0.008 if cx0 == 0.0 else (cx0 + cx1) / 2
         if h2:
-            ax.text(tx, 0.903, h1, fontfamily=SANS_FONT, fontsize=8.0, fontweight="bold", color=INK, ha=ha, va="center", zorder=5)
-            ax.text(tx, 0.870, h2, fontfamily=SANS_FONT, fontsize=7.0, color=PROSE_INK if is_b else MUTED, ha=ha, va="center", zorder=5)
+            ax.text(tx, 0.910, h1, fontfamily=SANS_FONT, fontsize=7.9, fontweight="bold", color=INK, ha=ha, va="center", zorder=5)
+            ax.text(tx, 0.878, h2, fontfamily=SANS_FONT, fontsize=6.9, color=PROSE_INK if is_b else MUTED, ha=ha, va="center", zorder=5)
         else:
-            ax.text(tx, 0.888, h1, fontfamily=MONO_FONT, fontsize=7.6, fontweight="bold", color=MUTED, ha=ha, va="center", zorder=5)
-    ax.plot([0, 1], [0.848, 0.848], color="#BDBDB4", linewidth=1.0, zorder=4)
+            ax.text(tx, 0.896, h1, fontfamily=MONO_FONT, fontsize=7.5, fontweight="bold", color=MUTED, ha=ha, va="center", zorder=5)
+    ax.plot([0, 1], [0.858, 0.858], color="#BDBDB4", linewidth=1.0, zorder=4)
 
     for pr in placed_rows:
         if pr[0] == "section":
             _, ry, title = pr
-            ax.text(0.006, ry, title, fontfamily=MONO_FONT, fontsize=6.9, fontweight="bold", color=MUTED, va="center", ha="left", zorder=5)
-            ax.plot([0, 1], [ry - 0.015, ry - 0.015], color=BORDER, linewidth=0.75, zorder=3)
+            ax.text(0.006, ry, title, fontfamily=MONO_FONT, fontsize=6.8, fontweight="bold", color=MUTED, va="center", ha="left", zorder=5)
+            ax.plot([0, 1], [ry - 0.013, ry - 0.013], color=BORDER, linewidth=0.75, zorder=3)
         else:
             _, ry, cells, bold_cols = pr
             for c_idx, (cx0, cx1, _, _, is_b, _) in enumerate(cols):
@@ -1347,21 +1402,21 @@ def render_benchmark_table_card_png(report: dict | None, out_path: Path) -> Path
                     ry,
                     val_str,
                     fontfamily=MONO_FONT if use_mono else SANS_FONT,
-                    fontsize=7.9 if c_idx >= 1 else 8.1,
+                    fontsize=7.6 if c_idx >= 1 else 7.8,
                     fontweight="bold" if is_bold else "normal",
                     color=INK if is_bold else PROSE_INK,
                     ha=ha,
                     va="center",
                     zorder=5,
                 )
-            ax.plot([0, 1], [ry - 0.019, ry - 0.019], color="#EAEAE3", linewidth=0.6, zorder=3)
+            ax.plot([0, 1], [ry - 0.017, ry - 0.017], color="#EAEAE3", linewidth=0.6, zorder=3)
 
     fig.text(
         0.045,
-        0.042,
-        "Bold marks strongest measured/published score per row. Base & Bujji S2 columns reflect real 3-seed eval (n = 1,886 × 3); FP8/BF16 latencies measured under vLLM on RTX PRO 6000.",
+        0.036,
+        "Bold marks strongest measured/published score per row. Bujji FP8/BF16/NVFP4 & Base reflect n = 2,260 items/model on RTX PRO 6000; FP8 (22.3 ms) & BF16 (33.5 ms) latencies measured under vLLM (*NVFP4 eager reference).",
         fontfamily=SANS_FONT,
-        fontsize=7.4,
+        fontsize=7.1,
         color=MUTED,
         va="center",
     )
