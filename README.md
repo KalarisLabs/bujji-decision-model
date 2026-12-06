@@ -32,7 +32,7 @@ Do not use it for open-ended judging that needs reasoning. It answers with a sin
 
 Every Bujji figure below is from Kalaris Labs' own evaluation and has not been independently reproduced. The raw reports are in [`results/`](results/).
 
-On Kalaris Labs' own run of the Artificial Analysis Decision Index v2.1 pillars (1,256 held-out items), Bujji scores 85.1 for both the FP8 and BF16 versions. Bujji has not been submitted to Artificial Analysis, so this is not a leaderboard result and is not directly comparable with the scores published for other models.
+On Kalaris Labs' own run of the Artificial Analysis Decision Index v2.1 pillars (BF16, mean of three seeds over 1,886 items), Bujji scores 85.1. The FP8 bar repeats the BF16 value. Bujji has not been submitted to Artificial Analysis, so this is not a leaderboard result and is not directly comparable with the scores published for other models.
 
 ![Decision Index](assets/charts/launch_decision_index.png)
 
