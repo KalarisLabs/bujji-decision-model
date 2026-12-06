@@ -14,7 +14,7 @@ The model has 26B parameters in total and about 3.8B active per token. It ships 
 
 | Version | Weights | Notes |
 |---|---:|---|
-| [Bujji-FP8](https://huggingface.co/Kalarislabs/Bujji-FP8) | 29 GB | Best overall accuracy and the fastest to serve |
+| [Bujji-FP8](https://huggingface.co/Kalarislabs/Bujji-FP8) | 29 GB | Best overall accuracy and lowest flip-rate |
 | [Bujji-26B-A4B-BF16](https://huggingface.co/Kalarislabs/Bujji-26B-A4B-BF16) | 52 GB | Reference checkpoint |
 | [Bujji-NVFP4](https://huggingface.co/Kalarislabs/Bujji-NVFP4) | 18 GB | Smallest footprint |
 
@@ -50,7 +50,7 @@ The DecideBench pair-accuracy chart is [here](assets/charts/launch_decidebench_p
 
 ### Compared with Sarvam Prism
 
-Sarvam Prism is the other open-weight decision model most often compared with Bujji. The two have no benchmark in common, so the comparison covers what is measurable on both. Bujji is 26B parameters (about 3.8B active) and runs on one RTX PRO 6000 at 22.25 ms median latency in FP8. Prism is built on a 105B base, needs about 120 GB of GPU memory and reports 44 ms on a B200. Prism uses the Apache 2.0 license and reports results on ten Indian languages. Bujji has been evaluated in English only. Latencies are from different GPUs.
+Sarvam Prism is the other open-weight decision model most often compared with Bujji. The two have no benchmark in common, so the comparison covers what is measurable on both. Bujji is 26B parameters (about 3.8B active) and runs on one RTX PRO 6000 at 22.25 ms median latency with vLLM FP8 serving. Prism is built on a 105B base, needs about 120 GB of GPU memory and reports 44 ms on a B200. Prism uses the Apache 2.0 license and reports results on ten Indian languages. Bujji has been evaluated in English only. Latencies are from different GPUs.
 
 ![Bujji and Sarvam Prism](assets/charts/launch_bujji_vs_prism.png)
 
