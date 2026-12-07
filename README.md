@@ -6,19 +6,20 @@
 
 A calibrated System 1 decision model from [Kalaris Labs](https://kalarislabs.com).
 
-[Hugging Face](https://huggingface.co/Kalarislabs/Bujji) · [Quickstart](#quickstart) · [Results](#results) · [Repository layout](#repository-layout) · [Citation](#citation)
+[Hugging Face](https://huggingface.co/Kalarislabs/Bujji) · [Technical report](https://huggingface.co/Kalarislabs/Bujji/blob/main/Bujji_Technical_Report.pdf) · [Quickstart](#quickstart) · [Results](#results) · [Repository layout](#repository-layout) · [Citation](#citation)
 
 Bujji is an open-weight decision model. Given a context, a question and a list of options, it returns the option it picks and a calibrated probability for every option in one forward pass, with no text generation. It is meant to sit in front of an application as a router, a gate or a classifier, and to be confident only when it should be.
 
-The model has 26B parameters in total and about 3.8B active per token. It ships in three precisions on Hugging Face.
+The model has 26B parameters in total and about 3.8B active per token. It ships in three precisions on Hugging Face, and the checkpoint from before its second training stage is released alongside them.
 
 | Version | Weights | Notes |
 |---|---:|---|
-| [Bujji-FP8](https://huggingface.co/Kalarislabs/Bujji-FP8) | 29 GB | Best overall accuracy and lowest flip-rate |
+| [Bujji-FP8](https://huggingface.co/Kalarislabs/Bujji-FP8) | 29 GB | About half the size of BF16, with the same accuracy |
 | [Bujji-26B-A4B-BF16](https://huggingface.co/Kalarislabs/Bujji-26B-A4B-BF16) | 52 GB | Reference checkpoint |
 | [Bujji-NVFP4](https://huggingface.co/Kalarislabs/Bujji-NVFP4) | 18 GB | Smallest footprint |
+| [Bujji-SFT-BF16](https://huggingface.co/Kalarislabs/Bujji-SFT-BF16) | 52 GB | Supervised stage only, before GRPO; evaluated on the held-out set only |
 
-This repository holds the code that built and evaluated those checkpoints: data preparation, training, quantization, evaluation and publishing. The weights are not stored here.
+This repository holds the code that built and evaluated those checkpoints: data preparation, training, quantization, evaluation and publishing. The weights are not stored here. The method, every result and the findings that went against us are written up in the [technical report](https://huggingface.co/Kalarislabs/Bujji/blob/main/Bujji_Technical_Report.pdf).
 
 ![One forward pass, one calibrated decision](assets/charts/launch_bujji_pipeline.png)
 
@@ -32,15 +33,15 @@ Do not use it for open-ended judging that needs reasoning. It answers with a sin
 
 Every Bujji figure below is from Kalaris Labs' own evaluation and has not been independently reproduced. The raw reports are in [`results/`](results/).
 
-On Kalaris Labs' own run of the Artificial Analysis Decision Index v2.1 pillars (BF16, mean of three seeds over 1,886 items), Bujji scores 85.1. The FP8 bar repeats the BF16 value. Bujji has not been submitted to Artificial Analysis, so this is not a leaderboard result and is not directly comparable with the scores published for other models.
+On Kalaris Labs' own run of the Artificial Analysis Decision Index v2.1 pillars (mean of three seeds over 1,886 items), Bujji-BF16 scores 85.14. The untuned starting checkpoint scores 86.96 on the same items, so on this aggregate Bujji ends 1.8 points below where it started, even though it gains on tool-use abstention and calibration. Only BF16 was run. Bujji has not been submitted to Artificial Analysis, so this is not a leaderboard result and is not directly comparable with the scores published for other models.
 
 ![Decision Index](assets/charts/launch_decision_index.png)
 
-On DecideBench, Bujji-FP8 reaches 88.76% item accuracy and 79.07% pair accuracy. The other models' figures come from the public 450-item leaderboard, while Bujji's come from a 258-item run, so its placement is indicative.
+On DecideBench, Bujji-FP8 reaches 88.76% item accuracy and 79.07% pair accuracy. The other models' figures come from the public 450-item leaderboard, while Bujji's come from a 258-item run, so its placement is indicative. On the same 258 items the untuned starting checkpoint scores 87.21%: FP8 is above it, BF16 (86.82%) slightly below and NVFP4 (85.66%) below.
 
 ![DecideBench accuracy](assets/charts/launch_decidebench_accuracy.png)
 
-Across Kalaris Labs' 12-suite benchmark (2,260 items), the three versions score 81.59% (FP8), 81.42% (BF16) and 80.58% (NVFP4). The FP8 version also has the lowest option-order flip-rate (3.33%) and the lowest calibration error (ECE 0.0827).
+Across Kalaris Labs' 12-suite benchmark (2,260 items), the three versions score 81.59% (FP8), 81.42% (BF16) and 80.58% (NVFP4). The untuned starting checkpoint scores 77.08%. When2Call supplies about 70% of BF16's gain; without that suite BF16 leads the starting checkpoint by 1.4 points. FP8's 0.17-point lead over BF16 is within noise. FP8 also has the lowest option-order flip-rate on this run (3.33%, against 18.33% for the starting checkpoint) and the lowest calibration error (ECE 0.0827); on the three-seed run the starting checkpoint flips on none of the reversed pairs and BF16 on 2.5%.
 
 ![Bujji across three versions](assets/charts/launch_bujji_versions.png)
 
@@ -53,6 +54,10 @@ The DecideBench pair-accuracy chart is [here](assets/charts/launch_decidebench_p
 Sarvam Prism is the other open-weight decision model most often compared with Bujji. The two have no benchmark in common, so the comparison covers what is measurable on both. Bujji is 26B parameters (about 3.8B active) and runs on one RTX PRO 6000 at 22.25 ms median latency with vLLM FP8 serving. Prism is built on a 105B base, needs about 120 GB of GPU memory and reports 44 ms on a B200. Prism uses the Apache 2.0 license and reports results on ten Indian languages. Bujji has been evaluated in English only. Latencies are from different GPUs.
 
 ![Bujji and Sarvam Prism](assets/charts/launch_bujji_vs_prism.png)
+
+### The supervised checkpoint
+
+Each training stage was scored against the untuned starting checkpoint in its own run over the same 1,256 held-out items. The supervised stage gains +2.28 on the Decision Index proxy and reaches ECE 0.035; after GRPO the gain is +2.25 and ECE is 0.057. GRPO improves When2Call by 1.7 points and halves the flip-rate, but it does not improve the aggregate. For that reason the supervised checkpoint is released as [Bujji-SFT-BF16](https://huggingface.co/Kalarislabs/Bujji-SFT-BF16). It has not been run through the 12-suite benchmark or DecideBench.
 
 ## Quickstart
 

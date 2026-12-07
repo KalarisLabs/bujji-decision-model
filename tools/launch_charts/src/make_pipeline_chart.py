@@ -1,4 +1,4 @@
-"""Bujji pipeline graphic. Run from the repository root: python3 tools/launch_charts/src/make_pipeline_chart.py"""
+"""Bujji pipeline graphic. Run from bujji-bench/: python3 src/make_pipeline_chart.py"""
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 os.environ.setdefault("MPLBACKEND", "Agg")
@@ -22,7 +22,7 @@ def arrow(x0, x1, y):
 y0, h = 0.75, 2.9
 box(0.5, y0, 2.9, h, "#ffffff", m.LINE, "Input", ["context", "question", "a list of options", "", "your prompt format"])
 arrow(3.5, 4.1, y0 + h / 2)
-box(4.2, y0, 3.2, h, m.BLUE, m.BLUE, "Bujji", ["26B MoE, 3.8B active", "single forward pass", "22 ms median (FP8)", "", "reads next-token logits"], tcol="#ffffff", lcol="#e6ecff")
+box(4.2, y0, 3.2, h, m.BLUE, m.BLUE, "Bujji", ["26B MoE, 3.8B active", "single forward pass", "22 ms median (FP8)", "", "reads next-token logits"], tcol="#ffffff", lcol=("#d9d9de" if m.MONO_MODE else "#e6ecff"))
 arrow(7.5, 8.1, y0 + h / 2)
 box(8.2, y0, 3.3, h, "#ffffff", m.LINE, "Calibrated output", [])
 for i, (opt, p, c) in enumerate([("[1]", 0.91, m.BLUE), ("[2]", 0.07, m.BLUE2), ("[3]", 0.02, m.BLUE3)]):

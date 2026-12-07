@@ -1,21 +1,22 @@
-"""Bujji launch graphics (white theme). Run from the repository root: python3 tools/launch_charts/src/make_launch_charts.py"""
+"""Bujji production launch graphics (white theme). Run from bujji-bench/: python3 src/make_launch_charts.py"""
 import os
 from matplotlib import font_manager as fm, pyplot as plt
 from matplotlib.offsetbox import OffsetImage, AnnotationBbox
 from PIL import Image, ImageDraw
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # tools/launch_charts
-REPO = os.path.dirname(os.path.dirname(ROOT))
-OUT = os.path.join(REPO, "assets", "charts")
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+MONO_MODE = os.environ.get("BUJJI_MONO") == "1"   # paper variant: no blue
+OUT = os.path.join(ROOT, "paper", "figures_mono") if MONO_MODE else os.path.join(ROOT, "assets")
 os.makedirs(OUT, exist_ok=True)
 for f in os.listdir(os.path.join(ROOT, "fonts")):
     fm.fontManager.addfont(os.path.join(ROOT, "fonts", f))
 SANS, MONO = "Manrope", "DM Mono"
 
 BG, INK, SUB, LINE = "#ffffff", "#0b0b0c", "#6b6b72", "#e6e6ea"
-BLUE, BLUE2, BLUE3 = "#4d7cff", "#86a3ff", "#bccdff"
+BLUE, BLUE2, BLUE3 = ("#141416", "#55565c", "#8e9097") if MONO_MODE else ("#4d7cff", "#86a3ff", "#bccdff")
+OURS = "Black" if MONO_MODE else "Blue"
 GREY, GREY_REF = "#cfd2d8", "#9aa0aa"
-WORDMARK = Image.open(os.path.join(REPO, "assets", "brand", "kalaris-wordmark-black.png")).convert("RGBA")
+WORDMARK = Image.open(os.path.join(ROOT, "logos", "kalaris-wordmark-black.png")).convert("RGBA")
 
 
 # ---------------- logos ----------------
@@ -112,7 +113,7 @@ def hbars(fig, rows, xmax, bottom_in, top_in, xticks, fmt, label_x=0.31, w=12, r
         ax.text(-xmax * 0.075, i - 0.13, lab, color=INK, fontsize=10.5, fontfamily=SANS,
                 fontweight=800 if ours else 600, va="center", ha="right")
         ax.text(-xmax * 0.075, i + 0.25, comp, color=SUB, fontsize=7.4, fontfamily=MONO, va="center", ha="right")
-        ax.add_artist(AnnotationBbox(OffsetImage(logo(key), zoom=0.155), (-xmax * 0.037, i), xycoords="data",
+        if key: ax.add_artist(AnnotationBbox(OffsetImage(logo(key), zoom=0.155), (-xmax * 0.037, i), xycoords="data",
                                      frameon=False, annotation_clip=False))
     if ref_line:
         v, t = ref_line
@@ -143,7 +144,9 @@ AA = [
     ("GPT-6 Luna (Decisions)", "OpenAI", "openai", 60),
     ("Clef-Omni", "Cloudflare", "cloudflare", 58),
 ]
-BUJJI_PROXY = 85.1  # Bujji benchmark table card: Decision Index v2.1 proxy, FP8 and BF16 (Kalaris internal; not submitted to AA)
+BUJJI_PROXY = 85.14  # BF16 three-seed mean (results/industry_benchmark_3seed.json);
+START_PROXY = 86.96  # untuned starting checkpoint, same run and items
+# Bujji benchmark table card: Decision Index v2.1 proxy, FP8 and BF16 (Kalaris internal; not submitted to AA)
 PRISM_RECREATION = 65.9  # Sarvam Prism, Sarvam's own recreation of the AA Decision Index (sarvam.ai/blogs/sarvam-prism, 2026-11-03)
 
 # DecideBench v2 public leaderboard (450 items, 2026-11-18): (label, company, logo, accuracy, pair)
@@ -183,16 +186,17 @@ def pct(v, label=False):
 # ---------------- charts ----------------
 def chart_decision_index():
     rows = [(n, c, k, v, "other") for n, c, k, v in AA]
-    rows.append(("Bujji-FP8", "Kalaris Labs", "Kalarislabs", BUJJI_PROXY, "ours"))
     rows.append(("Bujji-BF16", "Kalaris Labs", "Kalarislabs", BUJJI_PROXY, "ours"))
+    rows.append(("Starting checkpoint", "before Bujji training", None, START_PROXY, "ref"))
     rows.append(("Sarvam Prism", "Sarvam AI", "sarvamai", PRISM_RECREATION, "vendor"))
     rows.sort(key=lambda r: (-r[3], r[4] != "ours"))
     H = 3.2 + 0.47 * len(rows)
     fig = canvas(12, H, "Decision Index", "Decision models  ·  Artificial Analysis Decision Index v2.1 benchmark  ·  higher is better")
     hbars(fig, rows, 100, 1.65, 1.45, [0, 25, 50, 75, 100], lambda v, l=False: (f"{v:.1f}" if (v != int(v)) else f"{v:.0f}") if l else f"{v:.0f}")
     footer(fig, "Solid grey: scores published on the Artificial Analysis Decision Index v2.1 leaderboard (whole numbers).\n"
-                "Blue: Kalaris Labs' own run of the Decision Index v2.1 pillars (1,256 held-out items); Bujji has not been submitted to Artificial Analysis.\n"
-                "Hatched grey: Sarvam's own recreation of the index, reported in its Prism release blog. Blue and hatched bars use different test sets from the leaderboard and are shown for reference only.")
+                f"{OURS} and dark grey: Kalaris Labs' own run of the v2.1 pillars, mean of three seeds over 1,886 items (Bujji-BF16 85.14,\n"
+                "starting checkpoint 86.96 on the same items). Not submitted to Artificial Analysis.\n"
+                f"Hatched grey: Sarvam's own recreation of the index, reported in its Prism release blog. {OURS} and hatched bars use different test sets from the leaderboard; reference only.")
     fig.savefig(os.path.join(OUT, "launch_decision_index.png"), facecolor=BG)
     plt.close(fig)
 
